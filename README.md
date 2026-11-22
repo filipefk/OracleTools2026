@@ -4,6 +4,13 @@ Conjunto de utilitários para administração e gestão de mudanças em bancos d
 
 É a reescrita completa do [OracleTools](../OracleTools) original (.NET Framework 2.0, x86, 2013), agora em **.NET 10**, **x64**, com driver Oracle 100% gerenciado e práticas atuais de desenvolvimento. As funcionalidades estão sendo migradas aos poucos.
 
+<p align="center">
+  <img src="docs/inicio.png" alt="Página Início com as ferramentas em cartões, agrupadas em Objetos de banco, Usuários e Monitoramento" width="800">
+  <img src="docs/extrair-ddl.png" alt="Ferramenta Extrair DDL de objetos listando os objetos do banco, com as opções de extração no rodapé" width="800">
+  <img src="docs/sessoes.png" alt="Ferramenta Sessões ativas listando as sessões do banco conectado" width="800">
+  <img src="docs/informacoes-banco.png" alt="Diálogo Informações do banco com versão, nome, instância, fuso horário e outros dados do banco conectado" width="520">
+</p>
+
 ## Tecnologias
 
 | Item | Detalhe |
