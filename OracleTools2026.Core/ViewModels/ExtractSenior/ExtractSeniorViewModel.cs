@@ -16,6 +16,7 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     private readonly SeniorRepository _repository;
     private readonly SeniorDependencyScanner _scanner;
     private readonly SeniorExportWriter _writer;
+    private readonly SeniorExportReportWriter _reportWriter;
     private readonly DdlOutputService _output;
     private readonly IAppSettings _settings;
     private ConnectionInfo? _ownersConnection;
@@ -23,12 +24,13 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     private ILookup<SeniorItemKey, SeniorItem> _itemsByKey = Array.Empty<SeniorItem>().ToLookup(i => i.Key);
 
     public ExtractSeniorViewModel(ToolServices services, SeniorRepository repository, SeniorDependencyScanner scanner,
-        SeniorExportWriter writer, DdlOutputService output, IAppSettings settings)
+        SeniorExportWriter writer, SeniorExportReportWriter reportWriter, DdlOutputService output, IAppSettings settings)
         : base(services, "Exportar artefatos Senior")
     {
         _repository = repository;
         _scanner = scanner;
         _writer = writer;
+        _reportWriter = reportWriter;
         _output = output;
         _settings = settings;
 
@@ -293,6 +295,7 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
             OnPropertyChanged(nameof(CountText));
         }
 
+        var started = DateTime.Now;
         var options = CreateOptions(owner, folder, selection);
         var itemProgress = new Progress<SeniorItemProgress>(ApplyOutcome);
         SeniorExportData? data = null;
@@ -339,6 +342,7 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         OnPropertyChanged(nameof(CountText));
 
         var deleted = 0;
+        var errors = new List<string>();
         try
         {
             if (orphans.Count > 0 && await AskAsync(
@@ -351,26 +355,43 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         }
         catch (Exception ex)
         {
-            ShowError($"Erro ao apagar arquivos órfãos: {ex.Message}");
-            return;
+            errors.Add($"Erro ao apagar arquivos órfãos: {ex.Message}");
         }
 
-        var summary = new SeniorExportSummary(
-            data.Services.Count,
-            data.Services.Sum(s => s.Ports.Count),
-            data.Tables.Count,
-            data.StandardTableFields.Select(f => f.TableName).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-            data.Lists.Count,
-            data.Views.Count,
-            data.RuleLinks.Count,
-            data.TableDdls.Count(d => d.Ddl is not null),
-            written.Written,
+        var report = new SeniorExportReport(
+            started,
+            DateTime.Now,
+            Session.Current?.DisplayName ?? "",
+            ServerInfo,
+            options,
+            data,
+            dependencies,
+            written,
+            listed ? Items.Count : 0,
+            Items.Items.Count(i => i.Status == SeniorItemStatus.NotChecked),
+            Items.Items.Where(i => i.Status == SeniorItemStatus.NotFound).Select(i => i.Key).Distinct().ToList(),
+            options.IsPartial ? null : orphans,
             deleted,
-            written.Errors,
-            dependencies?.SecretWarnings ?? []);
+            errors);
 
-        ShowSummary(options, summary, written.Unchanged);
         StatusText = $"Exportação concluída às {Now()}";
+        try
+        {
+            var path = _reportWriter.Write(report);
+            var message = $"Relatório salvo em {path}";
+            if (errors.Count > 0 || written.Errors.Count > 0 || dependencies?.SecretWarnings.Count > 0)
+            {
+                ShowWarning(message);
+            }
+            else
+            {
+                ShowSuccess(message);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Exportação concluída, mas o relatório não foi salvo: {ex.Message}");
+        }
     }
 
     // Conexão e schema escolhido, comuns a Listar e Exportar.
@@ -479,55 +500,6 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         SeniorItemKind.RuleLink => "regra(s)",
         _ => kind.ToString()
     };
-
-    private void ShowSummary(SeniorExportOptions options, SeniorExportSummary summary, int unchanged)
-    {
-        var counts = new List<string>();
-        if (options.IncludeWebServices)
-        {
-            counts.Add($"{summary.Services} webservice(s) com {summary.Ports} porta(s)");
-        }
-
-        if (options.IncludeCbds)
-        {
-            counts.Add($"{summary.Tables} tabela(s), campos em {summary.StandardTables} tabela(s) padrão, " +
-                       $"{summary.Lists} lista(s), {summary.Views} visão(ões)");
-        }
-
-        if (options.IncludeRuleLinks)
-        {
-            counts.Add($"{summary.RuleLinks} regra(s) com vínculos");
-        }
-
-        if (options.IncludeTableDdl)
-        {
-            counts.Add($"{summary.TableDdls} DDL(s) de tabela");
-        }
-
-        var message = (options.IsPartial ? $"Exportação parcial ({options.Selection!.Count} item(ns) marcados; arquivos órfãos não verificados). " : "") +
-                      $"Exportados {string.Join("; ", counts)}. " +
-                      $"{summary.FilesWritten} arquivo(s) gravado(s), {unchanged} sem alteração" +
-                      (summary.FilesDeleted > 0 ? $", {summary.FilesDeleted} apagado(s)." : ".");
-
-        if (summary.Errors.Count > 0)
-        {
-            message += $"\n\n{summary.Errors.Count} erro(s):\n{ListItems(summary.Errors)}";
-        }
-
-        if (summary.SecretWarnings.Count > 0)
-        {
-            message += $"\n\nPossíveis segredos no fonte das regras (revise antes do commit):\n{ListItems(summary.SecretWarnings)}";
-        }
-
-        if (summary.Errors.Count > 0 || summary.SecretWarnings.Count > 0)
-        {
-            ShowWarning(message);
-        }
-        else
-        {
-            ShowSuccess(message);
-        }
-    }
 
     private static string ListItems(IReadOnlyList<string> items)
     {

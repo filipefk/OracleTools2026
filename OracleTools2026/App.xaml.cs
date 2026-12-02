@@ -119,6 +119,7 @@ public partial class App : Application
         services.AddSingleton<SeniorDependencyScanner>();
         services.AddSingleton<DdlOutputService>();
         services.AddSingleton<SeniorExportWriter>();
+        services.AddSingleton<SeniorExportReportWriter>();
         services.AddSingleton<LockScriptStore>();
         services.AddSingleton<RealNameDirectory>();
         services.AddSingleton<ActiveDirectoryService>();

@@ -122,7 +122,7 @@ senior/
   - A coluna Situação de cada item mostra Aguardando, Gravado, Sem alteração, Erro (com a mensagem), Não marcado ou Não encontrado.
   - Acima da lista aparece o total de cada situação.
 - **Arquivos órfãos:** o que está nas pastas dos tipos exportados e não veio desta exportação, ou seja, o que foi removido no banco, é apagado após confirmação. Isso vale só na exportação completa. Os arquivos de um item com erro são mantidos, como uma regra que não decodificou ou uma DDL que falhou.
-- **Resumo:** ao final, mostra as quantidades por tipo, os erros por item e os avisos de possíveis segredos no fonte das regras (`senha`, `password`, `token`... com valor fixo). Os avisos não bloqueiam a exportação.
+- **Relatório:** ao final, grava na pasta escolhida (fora da `senior/`) o arquivo `AAAAMMDD-HHMMSS Relatório de extração.txt`, com conexão, schema, tipos, duração, quantidades extraídas por tipo, arquivos gravados/sem alteração/órfãos, nomes repetidos no banco, avisos de possíveis credenciais no fonte das regras (`senha`, `password`, `token`... com valor fixo), erros por item, itens não encontrados e a lista dos itens alterados. A tela mostra só o caminho do relatório. Os avisos não bloqueiam a exportação.
 
 ### Extrair script de criação de usuários (`ExtractUserPage`)
 - Lista os usuários do banco filtrando por owner (todos, que sejam owner de objetos ou que não sejam), profile, parte do nome e um **filtro SQL** livre opcional (condição extra, sem `WHERE` nem o primeiro `AND`, guardada na preferência `FiltroPesquisaUsuarios` do original).
