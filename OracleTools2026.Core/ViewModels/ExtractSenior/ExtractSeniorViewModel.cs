@@ -234,14 +234,19 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         }
 
         IReadOnlyList<SeniorItemSummary> items = [];
+        IReadOnlyList<string> warnings = [];
         if (!await RunAsync($"Listando artefatos do schema {owner}", async (progress, ct) =>
-                items = await Task.Run(() => _repository.ListItemsAsync(options, progress, ct), ct)))
+                (items, warnings) = await Task.Run(() => _repository.ListItemsAsync(options, progress, ct), ct)))
         {
             return;
         }
 
         LoadItems(items);
         StatusText = $"{items.Count} item(ns) listados às {Now()}";
+        if (warnings.Count > 0)
+        {
+            ShowWarning(string.Join("\n", warnings));
+        }
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -380,7 +385,11 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         {
             var path = _reportWriter.Write(report);
             var message = $"Relatório salvo em {path}";
-            if (errors.Count > 0 || written.Errors.Count > 0 || dependencies?.SecretWarnings.Count > 0)
+            if (data.Warnings.Count > 0)
+            {
+                ShowWarning(string.Join("\n", data.Warnings.Append(message)));
+            }
+            else if (errors.Count > 0 || written.Errors.Count > 0 || dependencies?.SecretWarnings.Count > 0)
             {
                 ShowWarning(message);
             }

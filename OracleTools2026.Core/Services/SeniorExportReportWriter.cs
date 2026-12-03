@@ -150,6 +150,12 @@ public sealed class SeniorExportReportWriter
             }
         }
 
+        if (data.Warnings.Count > 0)
+        {
+            Title($"Avisos ({data.Warnings.Count})");
+            List(data.Warnings);
+        }
+
         var errors = report.Errors.Concat(result.Errors).ToList();
         Title($"Erros ({errors.Count})");
         if (errors.Count == 0)

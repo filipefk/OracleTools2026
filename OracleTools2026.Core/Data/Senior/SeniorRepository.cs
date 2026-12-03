@@ -27,11 +27,11 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
 
     // Itens que a exportação geraria, para a lista da tela: não lê nem decodifica as regras (R960RUL) e não
     // extrai DDL. Sem o CBDS, as tabelas USU_T* são lidas mesmo assim para aparecerem na lista do DDL.
-    public async Task<IReadOnlyList<SeniorItemSummary>> ListItemsAsync(
+    public async Task<(IReadOnlyList<SeniorItemSummary> Items, IReadOnlyList<string> Warnings)> ListItemsAsync(
         SeniorExportOptions options, IProgress<ProgressInfo>? progress = null, CancellationToken cancellationToken = default)
     {
         var data = await ReadAsync(options, listing: true, progress, cancellationToken);
-        return data.Items(options);
+        return (data.Items(options), data.Warnings);
     }
 
     private async Task<SeniorExportData> ReadAsync(
@@ -60,6 +60,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         IReadOnlyList<SeniorView> views = [];
         IReadOnlyList<SeniorRuleLink> ruleLinks = [];
         IReadOnlyList<SeniorTableDdl> ddls = [];
+        var warnings = new List<string>();
 
         if (options.IncludeWebServices)
         {
@@ -86,7 +87,16 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         if (options.IncludeRuleLinks)
         {
             Report("Lendo vínculos de regras");
-            ruleLinks = await ReadRuleLinksAsync(connection, schema, cancellationToken);
+
+            // A E098REG é do Gestão Empresarial: schemas de outros produtos (ex.: VETORH, do HCM) não a têm.
+            if (await TableExistsAsync(connection, owner, "E098REG", cancellationToken))
+            {
+                ruleLinks = await ReadRuleLinksAsync(connection, schema, cancellationToken);
+            }
+            else
+            {
+                warnings.Add($"O schema {owner} não tem a tabela E098REG: os vínculos de regras não foram lidos.");
+            }
         }
 
         if (extractDdl)
@@ -107,7 +117,15 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             ddls = await ReadTableDdlsAsync(connection, owner, tableNames, t => Report($"Extraindo DDL: {t}"), cancellationToken);
         }
 
-        return new SeniorExportData(owner, services, tables, standardFields, lists, views, ruleLinks, ddls);
+        return new SeniorExportData(owner, services, tables, standardFields, lists, views, ruleLinks, ddls, warnings);
+    }
+
+    private static async Task<bool> TableExistsAsync(
+        OracleConnection connection, string owner, string tableName, CancellationToken cancellationToken)
+    {
+        const string sql = "SELECT COUNT(*) FROM ALL_TABLES WHERE OWNER = :owner AND TABLE_NAME = :tableName";
+        await using var command = connection.CreateTextCommand(sql, ("owner", owner), ("tableName", tableName));
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) > 0;
     }
 
     private static async Task<IReadOnlyList<string>> GetOwnersAsync(OracleConnection connection, CancellationToken cancellationToken)

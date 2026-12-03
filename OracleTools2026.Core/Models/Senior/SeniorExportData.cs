@@ -1,7 +1,8 @@
 namespace OracleTools2026.Models.Senior;
 
 // Os erros por item (regra que não decodificou, DDL não gerada) ficam nos próprios itens
-// (SeniorPort.RuleError, SeniorTableDdl.Error) e não interrompem a exportação.
+// (SeniorPort.RuleError, SeniorTableDdl.Error) e não interrompem a exportação. Warnings traz o que não
+// pôde ser lido no schema (ex.: tabela que não existe nele).
 public sealed record SeniorExportData(
     string Owner,
     IReadOnlyList<SeniorService> Services,
@@ -10,7 +11,8 @@ public sealed record SeniorExportData(
     IReadOnlyList<SeniorList> Lists,
     IReadOnlyList<SeniorView> Views,
     IReadOnlyList<SeniorRuleLink> RuleLinks,
-    IReadOnlyList<SeniorTableDdl> TableDdls)
+    IReadOnlyList<SeniorTableDdl> TableDdls,
+    IReadOnlyList<string> Warnings)
 {
     // Um item por arquivo principal da exportação, na ordem em que são gravados.
     public IReadOnlyList<SeniorItemSummary> Items(SeniorExportOptions options)
