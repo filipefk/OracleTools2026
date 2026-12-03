@@ -62,6 +62,17 @@ internal static class SeniorColumns
         ("CODTNS", "transacao")
     ];
 
+    public static readonly IReadOnlyList<(string Column, string Key)> RuleHistory =
+    [
+        ("SITREG", "situacao"),
+        ("CODEMP", "empresa"),
+        ("CODTNS", "transacao"),
+        ("SEQREG", "sequencia"),
+        ("CODREG", "codigo_regra"),
+        ("DESREG", "descricao"),
+        ("OBSREG", "observacao")
+    ];
+
     // Colunas guardadas como texto separado por vírgula que viram lista no YAML.
     private static readonly IReadOnlySet<string> ListColumns = new HashSet<string>(["PKFLDS"], StringComparer.OrdinalIgnoreCase);
 

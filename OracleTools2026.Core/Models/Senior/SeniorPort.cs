@@ -6,7 +6,8 @@ public sealed record SeniorPort(
     IReadOnlyList<SeniorAttribute> Attributes,
     string? ParametersXml,
     string? RuleSource,
-    string? RuleError)
+    string? RuleError,
+    IReadOnlyList<SeniorChange> History)
 {
     public string QualifiedName => $"{ServiceName}/{Name}";
 }

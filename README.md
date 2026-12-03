@@ -87,18 +87,22 @@ Extensões dos arquivos gerados:
   - **Webservices**: `R960SRV`, `R960PRT` e `R960RUL`, exceto os serviços padrão `com.senior.*`. O fonte LSP das regras (`RULDAT`) é decodificado. Gera também o `dependencias.yaml`, com os serviços chamados (`Definir interno.<serviço>`) e as tabelas `USU_T*` usadas por cada porta.
   - **CBDS**: tabelas `USU_T*` com campos e índices (`R998TBL`, `R998FLD`, `R998IND`, `R998FND`), campos `USU_*` de tabelas padrão, listas (`R998LST`, `R998LSF`) e visões (`R998VIW`, com o SQL concatenado na ordem de `VIWSEQ`).
   - **Vínculos de regras** (`E098REG`), agrupados por módulo e identificador.
+- **Histórico (quem alterou):** só na exportação, não na lista.
+  - Portas: o `<changeHistory>` do `PRMDEF` (JSON em Base64, data do Delphi) vira `historico.yaml` na pasta da porta, com data, usuário, código do usuário, versão e motivo. O nome do computador e o usuário do Windows ficam de fora.
+  - Regras: a `E098LOG`, com o nome do usuário da `R999USU`, vira `historico.yaml` na pasta do identificador, da alteração mais antiga para a mais nova.
+  - Só é gravado quando há histórico. Se o `<changeHistory>` não decodificar, o aviso vai para o relatório.
   - **DDL de referência** das tabelas `USU_T*` (`DBMS_METADATA.GET_DDL`, sem parâmetros de armazenamento).
 - Só lê o banco (`SELECT`). A `R960PRV`, que guarda credenciais, nunca é lida.
 
 ```
 <SCHEMA>/
   webservices/<serviço>/servico.yaml
-  webservices/<serviço>/<porta>/porta.yaml · parametros.xml · regra.lsp
+  webservices/<serviço>/<porta>/porta.yaml · parametros.xml · regra.lsp · historico.yaml
   cbds/tabelas/<tabela>.yaml · <tabela>.oracle.sql
   cbds/campos/<tabela padrão>.yaml
   cbds/listas/<lista>.yaml
   cbds/visoes/<visão>.yaml
-  regras/<módulo>/<identificador>/vinculos.yaml
+  regras/<módulo>/<identificador>/vinculos.yaml · historico.yaml
   dependencias.yaml
 ```
 

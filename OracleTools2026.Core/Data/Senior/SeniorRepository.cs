@@ -1,12 +1,14 @@
 using Oracle.ManagedDataAccess.Client;
 using OracleTools2026.Models;
 using OracleTools2026.Models.Senior;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace OracleTools2026.Data.Senior;
 
 // Exceção documentada no CLAUDE.md: única classe que consulta tabelas de aplicação (as do Senior), só com
-// SELECT e só em R960SRV, R960PRT, R960RUL, R998* e E098REG. A R960PRV (credenciais) nunca é lida.
+// SELECT e só em R960SRV, R960PRT, R960RUL, R998*, E098REG, E098LOG e R999USU (só o nome do usuário).
+// A R960PRV (credenciais) nunca é lida.
 // O schema não pode ser bind variable no FROM: só é aceito se estiver na lista de GetOwnersAsync e entra
 // no SQL com OracleExtensions.Quote.
 public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleDecoder decoder)
@@ -65,7 +67,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         if (options.IncludeWebServices)
         {
             Report("Lendo webservices");
-            services = await ReadServicesAsync(connection, schema, readRules: !listing, cancellationToken);
+            services = await ReadServicesAsync(connection, schema, readRules: !listing, warnings, cancellationToken);
         }
 
         if (readTables)
@@ -91,7 +93,22 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             // A E098REG é do Gestão Empresarial: schemas de outros produtos (ex.: VETORH, do HCM) não a têm.
             if (await TableExistsAsync(connection, owner, "E098REG", cancellationToken))
             {
-                ruleLinks = await ReadRuleLinksAsync(connection, schema, cancellationToken);
+                // O histórico (E098LOG) só é lido na exportação: a lista da tela não o usa.
+                ILookup<string, SeniorChange> history = Array.Empty<SeniorChange>().ToLookup(_ => "");
+                if (!listing)
+                {
+                    if (await TableExistsAsync(connection, owner, "E098LOG", cancellationToken))
+                    {
+                        var withUserNames = await TableExistsAsync(connection, owner, "R999USU", cancellationToken);
+                        history = await ReadRuleHistoryAsync(connection, schema, withUserNames, cancellationToken);
+                    }
+                    else
+                    {
+                        warnings.Add($"O schema {owner} não tem a tabela E098LOG: o histórico das regras não foi lido.");
+                    }
+                }
+
+                ruleLinks = await ReadRuleLinksAsync(connection, schema, history, cancellationToken);
             }
             else
             {
@@ -146,7 +163,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
     // Webservices -------------------------------------------------------------------------------------
 
     private async Task<IReadOnlyList<SeniorService>> ReadServicesAsync(
-        OracleConnection connection, string schema, bool readRules, CancellationToken cancellationToken)
+        OracleConnection connection, string schema, bool readRules, List<string> warnings, CancellationToken cancellationToken)
     {
         var serviceRows = await ReadRowsAsync(connection,
             $"""
@@ -191,7 +208,8 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                     SeniorColumns.ToAttributes(portRow, SeniorColumns.Port, "PRVID", "SRVID", "PRTID", "PRTNAM", "PRMDEF"),
                     parameters.Length == 0 ? null : RemoveChangeHistory(parameters),
                     ruleSource,
-                    ruleError));
+                    ruleError,
+                    readRules ? ReadChangeHistory(serviceName, portName, parameters, warnings) : []));
             }
 
             services.Add(new SeniorService(
@@ -220,9 +238,23 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         return (result.Source, result.Error);
     }
 
-    // O histórico de alterações do PRMDEF muda a cada gravação e não interessa ao versionamento.
+    // O histórico de alterações do PRMDEF muda a cada gravação: sai do parametros.xml e vai para o historico.yaml.
     private static string RemoveChangeHistory(string parameters) =>
         ChangeHistoryRegex().Replace(parameters.ReplaceLineEndings("\n"), "");
+
+    private static IReadOnlyList<SeniorChange> ReadChangeHistory(
+        string serviceName, string portName, string parameters, List<string> warnings)
+    {
+        try
+        {
+            return SeniorChangeHistory.Parse(parameters);
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException)
+        {
+            warnings.Add($"Histórico de alterações da porta {serviceName}/{portName} não foi lido: {ex.Message}");
+            return [];
+        }
+    }
 
     // CBDS ---------------------------------------------------------------------------------------------
 
@@ -388,7 +420,8 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
 
     // Regras -------------------------------------------------------------------------------------------
 
-    private static async Task<IReadOnlyList<SeniorRuleLink>> ReadRuleLinksAsync(OracleConnection connection, string schema, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<SeniorRuleLink>> ReadRuleLinksAsync(
+        OracleConnection connection, string schema, ILookup<string, SeniorChange> history, CancellationToken cancellationToken)
     {
         var rows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.E098REG x", cancellationToken);
         var linkOrder = new SeniorRowComparer("CODEMP", "CODTNS");
@@ -415,11 +448,44 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                 group.Key.Identifier,
                 header,
                 groupRows.Select(r => new SeniorRecord(SeniorColumns.ToAttributes(r, SeniorColumns.RuleLink, [.. excluded]))).ToList(),
-                SeniorColumns.LastChange(groupRows)));
+                SeniorColumns.LastChange(groupRows),
+                history[RuleKey(group.Key.Module, group.Key.Identifier)].ToList()));
         }
 
         return links;
     }
+
+    // Alterações dos vínculos (E098LOG), por módulo e identificador, da mais antiga para a mais nova. O nome
+    // do usuário vem da R999USU; sem ela, fica o código.
+    private static async Task<ILookup<string, SeniorChange>> ReadRuleHistoryAsync(
+        OracleConnection connection, string schema, bool withUserNames, CancellationToken cancellationToken)
+    {
+        var sql = withUserNames
+            ? $"SELECT x.*, u.NOMUSU FROM {schema}.E098LOG x LEFT JOIN {schema}.R999USU u ON u.CODUSU = x.USUGER"
+            : $"SELECT x.* FROM {schema}.E098LOG x";
+        var rows = await ReadRowsAsync(connection, sql, cancellationToken);
+        var order = new SeniorRowComparer("CODEMP", "CODTNS", "SEQREG");
+
+        return rows
+            .Select(r => (Row: r, Date: SeniorColumns.LastChange([r])))
+            .OrderBy(r => r.Date)
+            .ThenBy(r => r.Row, order)
+            .ToLookup(
+                r => RuleKey(r.Row.Text("MODSIS"), r.Row.Text("IDEREG")),
+                r =>
+                {
+                    var userName = r.Row.Text("NOMUSU").Trim();
+                    var attributes = SeniorColumns.ToAttributes(r.Row, SeniorColumns.RuleHistory, "MODSIS", "IDEREG", "NOMUSU").ToList();
+                    if (r.Row.Has("USUGER"))
+                    {
+                        attributes.Add(new SeniorAttribute("codigo_usuario", "USUGER", r.Row["USUGER"]));
+                    }
+
+                    return new SeniorChange(r.Date, userName.Length > 0 ? userName : r.Row.Text("USUGER"), attributes);
+                });
+    }
+
+    private static string RuleKey(string module, string identifier) => module.Trim() + "|" + identifier.Trim();
 
     // DDL ----------------------------------------------------------------------------------------------
 

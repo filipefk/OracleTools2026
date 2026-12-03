@@ -81,6 +81,11 @@ public sealed class SeniorExportWriter
                         Item(key).Errors.Add($"Regra da porta {port.QualifiedName}: {port.RuleError}");
                         kept.Add(Path.Combine(root, "webservices", FileNames.ToSafeFileName(service.Name), FileNames.ToSafeFileName(port.Name), "regra.lsp"));
                     }
+
+                    if (port.History.Count > 0)
+                    {
+                        Add(key, BuildPortHistory(data.Owner, port), "webservices", service.Name, port.Name, "historico.yaml");
+                    }
                 }
             }
         }
@@ -134,6 +139,10 @@ public sealed class SeniorExportWriter
             foreach (var rule in data.RuleLinks)
             {
                 Add(rule.Key, BuildRuleLinks(data.Owner, rule), "regras", rule.Module, rule.Identifier, "vinculos.yaml");
+                if (rule.History.Count > 0)
+                {
+                    Add(rule.Key, BuildRuleHistory(data.Owner, rule), "regras", rule.Module, rule.Identifier, "historico.yaml");
+                }
             }
         }
 
@@ -445,6 +454,40 @@ public sealed class SeniorExportWriter
         WriteAttributes(yaml, rule.Attributes);
         WriteRecords(yaml, "vinculos", rule.Links);
         return yaml.ToString();
+    }
+
+    private static string BuildPortHistory(string owner, SeniorPort port)
+    {
+        var yaml = new YamlText()
+            .Comment($"Origem: <changeHistory> do R960PRT.PRMDEF (schema {owner}), uma linha por gravação da porta")
+            .Comment("Registro do próprio Senior: não é fonte. Fora do arquivo: nome do computador e usuário do Windows")
+            .Value("servico", port.ServiceName)
+            .Value("porta", port.Name);
+        WriteHistory(yaml, port.History);
+        return yaml.ToString();
+    }
+
+    private static string BuildRuleHistory(string owner, SeniorRuleLink rule)
+    {
+        var yaml = new YamlText()
+            .Comment($"Origem: E098LOG, com o nome do usuário da R999USU (schema {owner})")
+            .Comment("Registro do próprio Senior: não é fonte. Data = DATGER + HORGER")
+            .Value("modulo", rule.Module)
+            .Value("identificador", rule.Identifier);
+        WriteHistory(yaml, rule.History);
+        return yaml.ToString();
+    }
+
+    private static void WriteHistory(YamlText yaml, IReadOnlyList<SeniorChange> history)
+    {
+        yaml.Section("alteracoes");
+        foreach (var change in history)
+        {
+            yaml.InlineMapItem(change.Attributes
+                .Select(a => (a.Key, a.Value))
+                .Prepend(("usuario", (object?)change.User))
+                .Prepend(("data", (object?)change.Date)));
+        }
     }
 
     private static string BuildTableDdl(string owner, string ddl) =>
