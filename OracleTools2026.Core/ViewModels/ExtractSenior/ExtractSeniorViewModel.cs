@@ -52,6 +52,7 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     public ObservableCollection<string> Owners { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RootFolderText))]
     public partial string? SelectedOwner { get; set; }
 
     [ObservableProperty]
@@ -102,9 +103,9 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         }
     }
 
-    public string RootFolderText => OutputFolder.Trim().Length == 0
-        ? "Os arquivos são gravados na subpasta senior da pasta escolhida."
-        : $"Os arquivos são gravados em {Path.Combine(OutputFolder.Trim(), "senior")}.";
+    public string RootFolderText => OutputFolder.Trim().Length == 0 || SelectedOwner is null
+        ? "Os arquivos são gravados numa subpasta com o nome do schema, dentro da pasta escolhida."
+        : $"Os arquivos são gravados em {SeniorExportOptions.RootFolderFor(OutputFolder.Trim(), SelectedOwner)}.";
 
     protected override async Task OnActivatedAsync()
     {
@@ -200,7 +201,6 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     private void OpenFolder()
     {
         var folder = OutputFolder.Trim();
-        var root = Path.Combine(folder, "senior");
         if (folder.Length == 0 || !Directory.Exists(folder))
         {
             ShowError("A pasta de destino não existe.");
@@ -209,7 +209,8 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
 
         try
         {
-            _output.OpenFolder(Directory.Exists(root) ? root : folder);
+            var root = SelectedOwner is { } owner ? SeniorExportOptions.RootFolderFor(folder, owner) : null;
+            _output.OpenFolder(root is not null && Directory.Exists(root) ? root : folder);
         }
         catch (Exception ex)
         {
@@ -510,7 +511,7 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     private async Task<string?> SelectFolderAsync()
     {
         var initial = Directory.Exists(OutputFolder) ? OutputFolder : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var folder = await Host.PickFolderAsync("Pasta do repositório (os arquivos vão para a subpasta senior)", initial);
+        var folder = await Host.PickFolderAsync("Pasta do repositório (os arquivos vão para a subpasta com o nome do schema)", initial);
         if (folder is null)
         {
             return null;

@@ -5,15 +5,16 @@ using System.Text;
 
 namespace OracleTools2026.Services;
 
-// Grava o relatório da exportação na pasta escolhida (fora da subpasta senior, para não virar órfão nem
-// artefato), com a data e a hora no nome.
+// Grava o relatório da exportação na pasta escolhida (fora da subpasta do schema, para não virar órfão nem
+// artefato), com a data, a hora e o schema no nome.
 public sealed class SeniorExportReportWriter
 {
     private const string FileNameSuffix = " Relatório de extração.txt";
 
     public string Write(SeniorExportReport report)
     {
-        var name = report.Started.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + FileNameSuffix;
+        var name = report.Started.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + " " +
+                   FileNames.ToSafeFileName(report.Options.Owner) + FileNameSuffix;
         var path = Path.Combine(report.Options.Folder, name);
         File.WriteAllText(path, Build(report), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         return path;

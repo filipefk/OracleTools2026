@@ -1,3 +1,5 @@
+using OracleTools2026.Services;
+
 namespace OracleTools2026.Models.Senior;
 
 // Selection: itens marcados na lista; null exporta tudo o que for lido.
@@ -14,8 +16,10 @@ public sealed record SeniorExportOptions(
 
     public bool IsPartial => Selection is not null;
 
-    // A exportação sempre grava na subpasta senior, que é a raiz do repositório de artefatos.
-    public string RootFolder => Path.Combine(Folder, "senior");
+    // A exportação grava na subpasta com o nome do schema, que é a raiz dos artefatos dele.
+    public string RootFolder => RootFolderFor(Folder, Owner);
+
+    public static string RootFolderFor(string folder, string owner) => Path.Combine(folder, FileNames.ToSafeFileName(owner));
 
     public bool IsSelected(SeniorItemKey key) => Selection is null || Selection.Contains(key);
 }

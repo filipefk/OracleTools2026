@@ -5,7 +5,7 @@ using System.Text;
 
 namespace OracleTools2026.Services;
 
-// Grava a árvore senior/ do repositório de artefatos (UTF-8 sem BOM, fim de linha LF) e encontra os
+// Grava a árvore <SCHEMA>/ do repositório de artefatos (UTF-8 sem BOM, fim de linha LF) e encontra os
 // arquivos órfãos: os que estão nas pastas dos tipos exportados mas não saíram desta exportação.
 public sealed class SeniorExportWriter
 {

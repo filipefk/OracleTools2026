@@ -81,7 +81,7 @@ Extensões dos arquivos gerados:
 | SEQUENCE, JOB | `.sql` |
 
 ### Exportar artefatos Senior (`ExtractSeniorPage`)
-- Exporta os artefatos customizados do Senior ERP para versionar no Git: gera a árvore `senior/` dentro da pasta escolhida.
+- Exporta os artefatos customizados do Senior ERP para versionar no Git: gera a árvore `<SCHEMA>/` (com o nome do schema escolhido) dentro da pasta escolhida, para separar as exportações de schemas diferentes.
 - O **schema** é escolhido na tela, entre os owners que têm a tabela `R960SRV` (padrão: o usuário conectado).
 - Tipos marcáveis:
   - **Webservices**: `R960SRV`, `R960PRT` e `R960RUL`, exceto os serviços padrão `com.senior.*`. O fonte LSP das regras (`RULDAT`) é decodificado. Gera também o `dependencias.yaml`, com os serviços chamados (`Definir interno.<serviço>`) e as tabelas `USU_T*` usadas por cada porta.
@@ -91,7 +91,7 @@ Extensões dos arquivos gerados:
 - Só lê o banco (`SELECT`). A `R960PRV`, que guarda credenciais, nunca é lida.
 
 ```
-senior/
+<SCHEMA>/
   webservices/<serviço>/servico.yaml
   webservices/<serviço>/<porta>/porta.yaml · parametros.xml · regra.lsp
   cbds/tabelas/<tabela>.yaml · <tabela>.oracle.sql
@@ -121,8 +121,8 @@ senior/
   - A barra de status avança por consulta, por tabela no DDL e por item gravado.
   - A coluna Situação de cada item mostra Aguardando, Gravado, Sem alteração, Erro (com a mensagem), Não marcado ou Não encontrado.
   - Acima da lista aparece o total de cada situação.
-- **Arquivos órfãos:** o que está nas pastas dos tipos exportados e não veio desta exportação, ou seja, o que foi removido no banco, é apagado após confirmação. Isso vale só na exportação completa. Os arquivos de um item com erro são mantidos, como uma regra que não decodificou ou uma DDL que falhou.
-- **Relatório:** ao final, grava na pasta escolhida (fora da `senior/`) o arquivo `AAAAMMDD-HHMMSS Relatório de extração.txt`, com conexão, schema, tipos, duração, quantidades extraídas por tipo, arquivos gravados/sem alteração/órfãos, nomes repetidos no banco, avisos de possíveis credenciais no fonte das regras (`senha`, `password`, `token`... com valor fixo), erros por item, itens não encontrados e a lista dos itens alterados. A tela mostra só o caminho do relatório. Os avisos não bloqueiam a exportação.
+- **Arquivos órfãos:** o que está nas pastas dos tipos exportados (só na pasta do schema exportado) e não veio desta exportação, ou seja, o que foi removido no banco, é apagado após confirmação. Isso vale só na exportação completa. Os arquivos de um item com erro são mantidos, como uma regra que não decodificou ou uma DDL que falhou.
+- **Relatório:** ao final, grava na pasta escolhida (fora da `<SCHEMA>/`) o arquivo `AAAAMMDD-HHMMSS <SCHEMA> Relatório de extração.txt`, com conexão, schema, tipos, duração, quantidades extraídas por tipo, arquivos gravados/sem alteração/órfãos, nomes repetidos no banco, avisos de possíveis credenciais no fonte das regras (`senha`, `password`, `token`... com valor fixo), erros por item, itens não encontrados e a lista dos itens alterados. A tela mostra só o caminho do relatório. Os avisos não bloqueiam a exportação.
 
 ### Extrair script de criação de usuários (`ExtractUserPage`)
 - Lista os usuários do banco filtrando por owner (todos, que sejam owner de objetos ou que não sejam), profile, parte do nome e um **filtro SQL** livre opcional (condição extra, sem `WHERE` nem o primeiro `AND`, guardada na preferência `FiltroPesquisaUsuarios` do original).
