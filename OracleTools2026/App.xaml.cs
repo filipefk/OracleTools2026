@@ -17,6 +17,7 @@ using OracleTools2026.ViewModels.ExtractUser;
 using OracleTools2026.ViewModels.LockMonitor;
 using OracleTools2026.ViewModels.Preferences;
 using OracleTools2026.ViewModels.SchedulerJobs;
+using OracleTools2026.ViewModels.SeniorAudit;
 using OracleTools2026.ViewModels.Sessions;
 using OracleTools2026.ViewModels.UserDetails;
 
@@ -120,6 +121,11 @@ public partial class App : Application
         services.AddSingleton<DdlOutputService>();
         services.AddSingleton<SeniorExportWriter>();
         services.AddSingleton<SeniorExportReportWriter>();
+        services.AddSingleton<SeniorExportReportReader>();
+        services.AddSingleton<SeniorArtifactCatalog>();
+        services.AddSingleton<SeniorHistoryReader>();
+        services.AddSingleton<SeniorContentSearch>();
+        services.AddSingleton<GitClient>();
         services.AddSingleton<LockScriptStore>();
         services.AddSingleton<RealNameDirectory>();
         services.AddSingleton<ActiveDirectoryService>();
@@ -135,6 +141,7 @@ public partial class App : Application
         services.AddTransient<ExtractDdlViewModel>();
         services.AddTransient<ExtractUserViewModel>();
         services.AddTransient<ExtractSeniorViewModel>();
+        services.AddTransient<SeniorAuditViewModel>();
         services.AddTransient<UserDetailsViewModel>();
         services.AddTransient<LockMonitorViewModel>();
         services.AddTransient<SessionsViewModel>();

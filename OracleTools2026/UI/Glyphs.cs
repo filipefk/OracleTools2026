@@ -13,4 +13,6 @@ public static class Glyphs
     public const string Test = "\uE9D5";
     public const string Expand = "\uE8A9";
     public const string Report = "\uE9F9";
+    public const string GoTo = "\uE72A";
+    public const string Folder = "\uE838";
 }

@@ -13,7 +13,7 @@ public sealed partial class AboutDialog : ContentDialog
     private const string SourceUrl = "https://github.com/filipefk/OracleTools2026";
 
     private readonly string _product;
-    private readonly IReadOnlyList<AboutProperty> _properties;
+    private readonly AboutProperty[] _properties;
 
     public AboutDialog()
     {

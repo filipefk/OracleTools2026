@@ -11,6 +11,7 @@ public static class SettingNames
     public const string SavedOracleConnections = "ConexoesORACLE";
     public const string SavedDirectoryConnections = "ConexoesAD";
     public const string UserSearchFilter = "FiltroPesquisaUsuarios";
+    public const string SeniorArtifactsFolder = "PastaArtefatosSenior";
 
     private static readonly Dictionary<string, string> FriendlyNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -23,6 +24,7 @@ public static class SettingNames
         [SavedOracleConnections] = "Conexões de banco ORACLE salvas encriptadas",
         [SavedDirectoryConnections] = "Conexões do Active Directory salvas encriptadas",
         [UserSearchFilter] = "Filtro SQL padrão para pesquisa de usuários",
+        [SeniorArtifactsFolder] = "Pasta do repositório de artefatos Senior (auditoria)",
         ["ConexoesFTPSalvas"] = "Conexões FTP salvas encriptadas",
         ["ConexoesSVNSalvas"] = "Conexões SVN salvas encriptadas",
         ["CaminhoExeTortoiseSVN"] = "Caminho do executável do Tortoise SVN",

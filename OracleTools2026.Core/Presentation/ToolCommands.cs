@@ -11,4 +11,5 @@ public static class ToolCommands
     public const string SchedulerJobs = "JOBS_DE_BANCO";
     public const string DatabaseLinks = "DBLINKS";
     public const string ExtractSenior = "EXTRACT_SENIOR";
+    public const string SeniorAudit = "AUDITORIA_SENIOR";
 }

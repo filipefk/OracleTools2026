@@ -29,8 +29,8 @@ OracleTools2026.Core/           # Biblioteca sem interface
 ├── Models/                     # Records de domínio (DatabaseObject, DatabaseSession, SchedulerJob, DatabaseLink...)
 ├── Settings/                   # Preferências no registro, conexões salvas e criptografia compatível com o original
 ├── Data/                       # Acesso ao Oracle: sessão, listagens, DDL, usuários, recompilação, sessões, jobs, DBLINKs, scripts, artefatos Senior
-├── Services/                   # Saída da DDL, arquivos auxiliares, nomes reais, Active Directory, nova instância, aviso sonoro
-├── Formatting/                 # Formatos das listas (datas, durações, valores, texto separado por TAB)
+├── Services/                   # Saída da DDL, arquivos auxiliares, nomes reais, Active Directory, nova instância, aviso sonoro, Git (só leitura), leitura do repositório Senior
+├── Formatting/                 # Formatos das listas (datas, durações, valores, texto separado por TAB), YAML e diff do Git
 ├── Presentation/               # Interfaces usadas pelos ViewModels (IToolHost, IClipboardService, IToolNavigator...)
 └── ViewModels/                 # Um ViewModel por ferramenta e diálogo (base ToolViewModelBase)
 OracleTools2026/                # App WinUI 3
@@ -127,7 +127,24 @@ Extensões dos arquivos gerados:
   - A coluna Situação de cada item mostra Aguardando, Gravado, Sem alteração, Erro (com a mensagem), Não marcado ou Não encontrado.
   - Acima da lista aparece o total de cada situação.
 - **Arquivos órfãos:** o que está nas pastas dos tipos exportados (só na pasta do schema exportado) e não veio desta exportação, ou seja, o que foi removido no banco, é apagado após confirmação. Isso vale só na exportação completa. Os arquivos de um item com erro são mantidos, como uma regra que não decodificou ou uma DDL que falhou.
-- **Relatório:** ao final, grava na pasta escolhida (fora da `<SCHEMA>/`) o arquivo `AAAAMMDD-HHMMSS <SCHEMA> Relatório de extração.txt`, com conexão, schema, tipos, duração, quantidades extraídas por tipo, arquivos gravados/sem alteração/órfãos, nomes repetidos no banco, avisos de possíveis credenciais no fonte das regras (`senha`, `password`, `token`... com valor fixo), erros por item, itens não encontrados e a lista dos itens alterados. A tela mostra só o caminho do relatório. Os avisos não bloqueiam a exportação.
+- **Relatórios:** ao final, grava dois arquivos na pasta escolhida (fora da `<SCHEMA>/`). A tela mostra só os caminhos. Os avisos não bloqueiam a exportação.
+  - `relatorio-extracao.txt` (para versionar): resumo da última extração de cada schema, uma seção por schema (`Schema <SCHEMA>`), em ordem alfabética. Cada extração troca ou inclui só a seção do seu schema. Tem início, fim, duração, conexão, servidor, schema, tipos, exportação completa/parcial, quantidades extraídas por tipo e arquivos gravados/sem alteração/com erro/órfãos. UTF-8 sem BOM e LF, como os artefatos; commitado junto com eles, registra no Git quando houve extração e se algo mudou.
+  - `AAAAMMDD-HHMMSS <SCHEMA> Relatório de extração.txt` (não versionado): o detalhe — nomes repetidos no banco, avisos de possíveis credenciais no fonte das regras (`senha`, `password`, `token`... com valor fixo), avisos, erros por item, itens não encontrados, órfãos e a lista dos itens alterados.
+
+### Auditar artefatos Senior (`SeniorAuditPage`)
+- Ferramenta de auditoria do repositório gravado por **Exportar artefatos Senior**. **Não usa o banco** e **só lê** a pasta e o Git: nada é gravado no repositório (nem commit, nem índice).
+- **Pasta do repositório**: a pasta com o `relatorio-extracao.txt` e as pastas dos schemas (preferência `PastaArtefatosSenior`; na primeira vez, a pasta da exportação, se já tiver o relatório). **Atualizar** (F5) lê de novo tudo. O topo mostra a branch, o último commit e quantos arquivos estão alterados e ainda sem commit (o resultado de uma extração não commitada). Esse bloco fica recolhido numa linha depois de abrir o repositório (expanda para trocar a pasta).
+- Os divisores entre cada lista e o seu diff (e entre a árvore e o detalhe do artefato, e entre os cartões e o histórico das extrações) podem ser arrastados para mudar o tamanho de cada parte.
+- O Git é lido pelo `git.exe` instalado (Git for Windows no `PATH`), só com comandos de consulta (`rev-parse`, `log`, `status`, `show`, `diff`). Sem o git, ou fora de um repositório, a tela mostra os artefatos e os relatórios com um aviso.
+- **Última extração**: um cartão por schema com o resumo do `relatorio-extracao.txt` (início, fim, duração, conexão, tipos, quantidades e arquivos), destacando itens com erro, órfãos e arquivos gravados. Abaixo, as seções do relatório detalhado mais recente do schema (possíveis credenciais, erros — repetidos agrupados com a contagem —, avisos, nomes repetidos, itens gravados), com link para abrir o artefato citado. Ao lado, o histórico das extrações (commits do `relatorio-extracao.txt`) e o que mudou no resumo em cada uma.
+- **Alterações recentes**: numa só lista, filtrável por período, schema, origem e texto:
+  - **Pendente**: arquivos alterados ainda sem commit (`git status`), agrupados por artefato;
+  - **Commit**: cada artefato alterado em cada commit (incluído, alterado ou removido); um commit com mais de 200 artefatos (ex.: a carga inicial) vira uma linha só;
+  - **Senior**: cada gravação dos `historico.yaml` (quem gravou a porta ou o vínculo da regra, e quando, segundo o próprio Senior).
+  - Arquivos da raiz que não são artefatos (`.gitignore`, `CLAUDE.md`, `README.md`) ficam fora da lista e da contagem de pendências; commits só com eles também. O `relatorio-extracao.txt` também fica fora da lista (o histórico dele está na aba **Última extração**).
+  - Selecionar a linha mostra a diferença colorida (linhas incluídas e removidas) ou todos os campos da gravação do Senior. Duplo clique ou o menu de contexto levam ao artefato.
+- **Artefatos**: árvore por schema (Webservices › serviço › porta, Tabelas `USU_T*`, Campos `USU_*` em tabelas padrão, Listas, Visões, Regras por módulo, `dependencias.yaml`) com filtro instantâneo pelo nome. **Procurar no conteúdo dos arquivos** procura o texto dentro dos arquivos (ex.: uma tabela citada no fonte LSP) e lista arquivo, linha e trecho. Para o artefato selecionado: os arquivos (conteúdo), as gravações no Senior (`historico.yaml`) e os commits que o alteraram, com a diferença de cada um (as pendências aparecem primeiro).
+- Nos diffs, Ctrl+C e o menu de contexto copiam as linhas no formato do Git (`+`, `-`).
 
 ### Extrair script de criação de usuários (`ExtractUserPage`)
 - Lista os usuários do banco filtrando por owner (todos, que sejam owner de objetos ou que não sejam), profile, parte do nome e um **filtro SQL** livre opcional (condição extra, sem `WHERE` nem o primeiro `AND`, guardada na preferência `FiltroPesquisaUsuarios` do original).
@@ -192,6 +209,7 @@ OracleTools2026.exe <FERRAMENTA> [usuario senha alias_tns] [nome]
 | `JOBS_DE_BANCO` | Jobs de banco |
 | `DBLINKS` | DBLINKs |
 | `EXTRACT_SENIOR` | Exportar artefatos Senior |
+| `AUDITORIA_SENIOR` | Auditar artefatos Senior (não usa o banco) |
 
 Sem argumento ou com um argumento desconhecido, abre a janela principal. Com uma ferramenta, ela abre sozinha numa janela própria. Com usuário, senha e alias, a ferramenta já abre conectada (Sessões, Jobs e DBLINKs já listam ao abrir; Detalhes de um usuário já pesquisa o usuário informado).
 
@@ -203,7 +221,7 @@ Sem argumento ou com um argumento desconhecido, abre a janela principal. Com uma
   - **EZConnect / Descritor**: `host:porta/serviço` (ex.: `localhost:1521/ORCLPDB1`) ou o descritor completo `(DESCRIPTION=(ADDRESS=...)(CONNECT_DATA=...))`, útil para RAC/failover.
 - **Conectar como** Normal, `SYSDBA` ou `SYSOPER` (ex.: `SYS` num banco local no Docker). Também é aceito `SYS AS SYSDBA` no campo usuário e na linha de comando (entre aspas).
 - Na linha de comando, o 4º argumento pode ser um alias TNS, um EZConnect ou um descritor.
-- As preferências ficam no registro em `HKEY_CURRENT_USER\Software\ORACLE_Tools\Parametros`, **as mesmas chaves do OracleTools original**: caminho do tnsnames, último login, pasta padrão de extração, opções de cabeçalho e de mensagens de erro, filtro SQL de usuários, conexões salvas do Oracle e do Active Directory (encriptadas, no mesmo formato do original).
+- As preferências ficam no registro em `HKEY_CURRENT_USER\Software\ORACLE_Tools\Parametros`, **as mesmas chaves do OracleTools original**: caminho do tnsnames, último login, pasta padrão de extração, opções de cabeçalho e de mensagens de erro, filtro SQL de usuários, conexões salvas do Oracle e do Active Directory (encriptadas, no mesmo formato do original). A auditoria Senior guarda a pasta aberta na chave nova `PastaArtefatosSenior`.
 - As telas de usuários consultam as views `DBA_*` (`DBA_USERS`, `DBA_TS_QUOTAS`, `DBA_SYS_PRIVS`, `DBA_ROLE_PRIVS`, `DBA_TAB_PRIVS`, `DBA_COL_PRIVS`, `DBA_PROFILES`), o que exige `SELECT_CATALOG_ROLE` ou privilégio equivalente.
 - Os parâmetros podem ser editados em **Parâmetros**, no rodapé do menu lateral da janela principal (as conexões salvas, encriptadas, aparecem só para leitura).
 

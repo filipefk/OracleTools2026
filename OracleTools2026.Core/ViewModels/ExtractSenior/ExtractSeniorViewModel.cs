@@ -388,8 +388,9 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         StatusText = $"Exportação concluída às {Now()}";
         try
         {
-            var path = _reportWriter.Write(report);
-            var message = $"Relatório salvo em {path}";
+            var paths = _reportWriter.Write(report);
+            var message = $"Relatórios salvos em {Path.GetDirectoryName(paths.Summary)}: " +
+                          $"{Path.GetFileName(paths.Summary)} (resumo) e {Path.GetFileName(paths.Details)}";
             if (data.Warnings.Count > 0)
             {
                 ShowWarning(string.Join("\n", data.Warnings.Append(message)));

@@ -12,7 +12,7 @@ public static class ToolCatalog
     public const string UsersGroup = "Usuários";
     public const string MonitoringGroup = "Monitoramento";
 
-    public static IReadOnlyList<ToolDefinition> Tools { get; } =
+    public static IReadOnlyList<ToolDefinition> Tools { get; } = (ToolDefinition[])
     [
         new(ToolCommands.ExtractDdl, "Extrair DDL de objetos",
             "Lista objetos, últimas compilações e inválidos; extrai a DDL e recompila inválidos.",
@@ -20,6 +20,9 @@ public static class ToolCatalog
         new(ToolCommands.ExtractSenior, "Exportar artefatos Senior",
             "Exporta webservices, CBDS, v\u00EDnculos de regras e DDL das tabelas do Senior para versionar no Git.",
             ObjectsGroup, "\uEDE1", typeof(ExtractSeniorPage)),
+        new(ToolCommands.SeniorAudit, "Auditar artefatos Senior",
+            "Navega pelos artefatos exportados, mostra a \u00FAltima extra\u00E7\u00E3o e as altera\u00E7\u00F5es (Git e hist\u00F3rico do Senior).",
+            ObjectsGroup, "\uE81C", typeof(SeniorAuditPage)),
         new(ToolCommands.ExtractUser, "Extrair script de usuários",
             "Lista usuários por owner, profile e nome e gera o script de criação com cotas, roles e grants.",
             UsersGroup, "\uE77B", typeof(ExtractUserPage)),
