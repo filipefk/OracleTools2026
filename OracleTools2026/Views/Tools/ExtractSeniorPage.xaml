@@ -123,6 +123,10 @@
                               IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
                               Content="DDL das tabelas USU_T*"
                               ToolTipService.ToolTip="DDL de referência (DBMS_METADATA, sem parâmetros de armazenamento)" />
+                    <CheckBox IsChecked="{x:Bind ViewModel.IncludeHistory, Mode=TwoWay}"
+                              IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                              Content="Histórico (quem alterou)"
+                              ToolTipService.ToolTip="Grava historico.yaml nas portas (changeHistory do PRMDEF) e nas regras (E098LOG). Desmarcado, os historico.yaml já existentes não são alterados nem apagados." />
                 </StackPanel>
             </Grid>
         </Border>

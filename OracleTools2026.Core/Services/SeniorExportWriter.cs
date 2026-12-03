@@ -273,6 +273,9 @@ public sealed class SeniorExportWriter
         var first = parts[0].ToLowerInvariant();
         return first switch
         {
+            // Sem o histórico marcado, os historico.yaml que já existem ficam como estão.
+            "webservices" or "regras" when !options.IncludeHistory
+                && parts[^1].Equals("historico.yaml", StringComparison.OrdinalIgnoreCase) => false,
             "webservices" => options.IncludeWebServices,
             "dependencias.yaml" => options.IncludeWebServices && parts.Length == 1,
             "regras" => options.IncludeRuleLinks,

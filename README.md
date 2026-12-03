@@ -87,11 +87,12 @@ Extensões dos arquivos gerados:
   - **Webservices**: `R960SRV`, `R960PRT` e `R960RUL`, exceto os serviços padrão `com.senior.*`. O fonte LSP das regras (`RULDAT`) é decodificado. Gera também o `dependencias.yaml`, com os serviços chamados (`Definir interno.<serviço>`) e as tabelas `USU_T*` usadas por cada porta.
   - **CBDS**: tabelas `USU_T*` com campos e índices (`R998TBL`, `R998FLD`, `R998IND`, `R998FND`), campos `USU_*` de tabelas padrão, listas (`R998LST`, `R998LSF`) e visões (`R998VIW`, com o SQL concatenado na ordem de `VIWSEQ`).
   - **Vínculos de regras** (`E098REG`), agrupados por módulo e identificador.
-- **Histórico (quem alterou):** só na exportação, não na lista.
+  - **DDL de referência** das tabelas `USU_T*` (`DBMS_METADATA.GET_DDL`, sem parâmetros de armazenamento).
+- **Histórico (quem alterou):** checkbox próprio, marcado por padrão. Vale para Webservices e Vínculos de regras. Só é lido na exportação, não na lista.
   - Portas: o `<changeHistory>` do `PRMDEF` (JSON em Base64, data do Delphi) vira `historico.yaml` na pasta da porta, com data, usuário, código do usuário, versão e motivo. O nome do computador e o usuário do Windows ficam de fora.
   - Regras: a `E098LOG`, com o nome do usuário da `R999USU`, vira `historico.yaml` na pasta do identificador, da alteração mais antiga para a mais nova.
   - Só é gravado quando há histórico. Se o `<changeHistory>` não decodificar, o aviso vai para o relatório.
-  - **DDL de referência** das tabelas `USU_T*` (`DBMS_METADATA.GET_DDL`, sem parâmetros de armazenamento).
+  - Desmarcado, os `historico.yaml` que já existem não são alterados nem apagados como órfãos.
 - Só lê o banco (`SELECT`). A `R960PRV`, que guarda credenciais, nunca é lida.
 
 ```

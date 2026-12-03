@@ -3,6 +3,7 @@ using OracleTools2026.Services;
 namespace OracleTools2026.Models.Senior;
 
 // Selection: itens marcados na lista; null exporta tudo o que for lido.
+// IncludeHistory: grava os historico.yaml das portas e das regras; não é um tipo, só complementa os outros.
 public sealed record SeniorExportOptions(
     string Owner,
     string Folder,
@@ -10,6 +11,7 @@ public sealed record SeniorExportOptions(
     bool IncludeCbds,
     bool IncludeRuleLinks,
     bool IncludeTableDdl,
+    bool IncludeHistory,
     IReadOnlySet<SeniorItemKey>? Selection = null)
 {
     public bool HasAnyType => IncludeWebServices || IncludeCbds || IncludeRuleLinks || IncludeTableDdl;

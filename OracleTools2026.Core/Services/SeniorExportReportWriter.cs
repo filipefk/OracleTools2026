@@ -221,6 +221,11 @@ public sealed class SeniorExportReportWriter
         {
             yield return "DDL das tabelas USU_T*";
         }
+
+        if (options.IncludeHistory && (options.IncludeWebServices || options.IncludeRuleLinks))
+        {
+            yield return "Histórico (quem alterou)";
+        }
     }
 
     private static string KindText(SeniorItemKind kind) => kind switch

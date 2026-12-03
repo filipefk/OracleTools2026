@@ -67,7 +67,8 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         if (options.IncludeWebServices)
         {
             Report("Lendo webservices");
-            services = await ReadServicesAsync(connection, schema, readRules: !listing, warnings, cancellationToken);
+            services = await ReadServicesAsync(connection, schema, readRules: !listing,
+                readHistory: !listing && options.IncludeHistory, warnings, cancellationToken);
         }
 
         if (readTables)
@@ -93,9 +94,9 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             // A E098REG é do Gestão Empresarial: schemas de outros produtos (ex.: VETORH, do HCM) não a têm.
             if (await TableExistsAsync(connection, owner, "E098REG", cancellationToken))
             {
-                // O histórico (E098LOG) só é lido na exportação: a lista da tela não o usa.
+                // O histórico (E098LOG) só é lido na exportação, se marcado: a lista da tela não o usa.
                 ILookup<string, SeniorChange> history = Array.Empty<SeniorChange>().ToLookup(_ => "");
-                if (!listing)
+                if (!listing && options.IncludeHistory)
                 {
                     if (await TableExistsAsync(connection, owner, "E098LOG", cancellationToken))
                     {
@@ -163,7 +164,8 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
     // Webservices -------------------------------------------------------------------------------------
 
     private async Task<IReadOnlyList<SeniorService>> ReadServicesAsync(
-        OracleConnection connection, string schema, bool readRules, List<string> warnings, CancellationToken cancellationToken)
+        OracleConnection connection, string schema, bool readRules, bool readHistory, List<string> warnings,
+        CancellationToken cancellationToken)
     {
         var serviceRows = await ReadRowsAsync(connection,
             $"""
@@ -209,7 +211,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                     parameters.Length == 0 ? null : RemoveChangeHistory(parameters),
                     ruleSource,
                     ruleError,
-                    readRules ? ReadChangeHistory(serviceName, portName, parameters, warnings) : []));
+                    readHistory ? ReadChangeHistory(serviceName, portName, parameters, warnings) : []));
             }
 
             services.Add(new SeniorService(
