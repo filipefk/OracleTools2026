@@ -14,12 +14,23 @@ internal static partial class SeniorChangeHistory
     public static IReadOnlyList<SeniorChange> Parse(string parameters)
     {
         var match = ContentRegex().Match(parameters);
-        if (!match.Success || match.Groups["content"].Value.Trim().Length == 0)
+        if (!match.Success)
         {
             return [];
         }
 
-        var json = Encoding.UTF8.GetString(Convert.FromBase64String(match.Groups["content"].Value.Trim()));
+        var content = match.Groups["content"].Value.Trim();
+        if (content.Length == 0)
+        {
+            return [];
+        }
+
+        return match.Groups["closed"].Success ? ParseComplete(content) : ParseTruncated(content);
+    }
+
+    private static IReadOnlyList<SeniorChange> ParseComplete(string content)
+    {
+        var json = Encoding.UTF8.GetString(Convert.FromBase64String(content));
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object
             || !document.RootElement.TryGetProperty("logInfo_list", out var entries)
@@ -28,17 +39,40 @@ internal static partial class SeniorChangeHistory
             return [];
         }
 
-        var changes = new List<SeniorChange>();
-        foreach (var entry in entries.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object))
+        return entries.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Select(ToChange).ToList();
+    }
+
+    // O Senior corta o PRMDEF em 8000 caracteres e o corte pode cair no meio do Base64: decodifica o trecho
+    // inteiro e aproveita as entradas completas (objetos sem aninhamento); as mais recentes ficam de fora.
+    private static IReadOnlyList<SeniorChange> ParseTruncated(string content)
+    {
+        var base64 = WhitespaceRegex().Replace(content, "");
+        base64 = base64[..(base64.Length - base64.Length % 4)];
+        var json = Encoding.UTF8.GetString(Convert.FromBase64String(base64));
+
+        var start = json.IndexOf("\"logInfo_list\"", StringComparison.Ordinal);
+        if (start < 0)
         {
-            var attributes = new List<SeniorAttribute>();
-            AddNumber(attributes, entry, "version", "versao");
-            AddNumber(attributes, entry, "userId", "codigo_usuario");
-            AddNumber(attributes, entry, "reason", "motivo");
-            changes.Add(new SeniorChange(Date(entry), Text(entry, "userName"), attributes));
+            return [];
+        }
+
+        var changes = new List<SeniorChange>();
+        foreach (Match entry in FlatObjectRegex().Matches(json, start))
+        {
+            using var document = JsonDocument.Parse(entry.Value);
+            changes.Add(ToChange(document.RootElement));
         }
 
         return changes;
+    }
+
+    private static SeniorChange ToChange(JsonElement entry)
+    {
+        var attributes = new List<SeniorAttribute>();
+        AddNumber(attributes, entry, "version", "versao");
+        AddNumber(attributes, entry, "userId", "codigo_usuario");
+        AddNumber(attributes, entry, "reason", "motivo");
+        return new SeniorChange(Date(entry), Text(entry, "userName"), attributes);
     }
 
     private static void AddNumber(List<SeniorAttribute> attributes, JsonElement entry, string property, string key)
@@ -65,6 +99,13 @@ internal static partial class SeniorChangeHistory
         return new DateTime(date.Ticks - date.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified);
     }
 
-    [GeneratedRegex(@"<changeHistory\b[^>/]*>(?<content>.*?)</changeHistory>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    // Sem o </changeHistory> (PRMDEF cortado), o conteúdo vai até o fim do texto.
+    [GeneratedRegex(@"<changeHistory\b[^>/]*>(?:(?<content>[^<]*?)(?<closed></changeHistory>)|(?<content>[^<]*)\z)", RegexOptions.IgnoreCase)]
     private static partial Regex ContentRegex();
+
+    [GeneratedRegex(@"\{[^{}]*\}")]
+    private static partial Regex FlatObjectRegex();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
 }

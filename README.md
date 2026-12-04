@@ -92,6 +92,7 @@ Extensões dos arquivos gerados:
   - Portas: o `<changeHistory>` do `PRMDEF` (JSON em Base64, data do Delphi) vira `historico.yaml` na pasta da porta, com data, usuário, código do usuário, versão e motivo. O nome do computador e o usuário do Windows ficam de fora.
   - Regras: a `E098LOG`, com o nome do usuário da `R999USU`, vira `historico.yaml` na pasta do identificador, da alteração mais antiga para a mais nova.
   - Só é gravado quando há histórico. Se o `<changeHistory>` não decodificar, o aviso vai para o relatório.
+  - O Senior grava no máximo 8000 caracteres do `PRMDEF` (CLOB) e corta o resto. Se o corte cai no `<changeHistory>` (o último elemento), o `parametros.xml` sai inteiro, fechado com `</params>`, e o `historico.yaml` traz as entradas completas; as alterações mais recentes ficam de fora e o relatório avisa. Se o corte cai antes, o `parametros.xml` sai cortado como está no banco, também com aviso.
   - Desmarcado, os `historico.yaml` que já existem não são alterados nem apagados como órfãos.
 - Só lê o banco (`SELECT`). A `R960PRV`, que guarda credenciais, nunca é lida.
 
