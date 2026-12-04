@@ -24,6 +24,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     private const long MaxFileLength = 4 * 1024 * 1024;
     private const string NoChangeSelectedText = "Selecione uma alteração para ver o que mudou.";
     private const string SummaryStartFormat = "dd/MM/yyyy HH:mm:ss";
+    private const string CutoffSettingFormat = "yyyy-MM-dd HH:mm";
 
     // A observação das regras repete a descrição em todas as linhas; aparece só no detalhe.
     private static readonly HashSet<string> ChangeDetailSkippedKeys =
@@ -52,6 +53,8 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     private readonly LatestOperation _artifactDiff = new();
     private SeniorAuditData? _data;
     private Dictionary<string, ArtifactNode> _nodesById = new(StringComparer.OrdinalIgnoreCase);
+    private bool _cutoffLoaded;
+
     public SeniorAuditViewModel(ToolServices services, GitClient git, SeniorArtifactCatalog catalog,
         SeniorHistoryReader historyReader, SeniorExportReportReader reportReader, SeniorContentSearch contentSearch,
         DdlOutputService output, IAppSettings settings)
@@ -76,6 +79,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         SelectedSchema = AllSchemas;
         SelectedPeriodIndex = 1;
         ChangeFilterText = "";
+        LoadCutoff(settings);
         ChangeCountText = "";
         ChangeDiff = [];
         ChangeDetailTitle = NoChangeSelectedText;
@@ -176,6 +180,19 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     [ObservableProperty]
     public partial string ChangeFilterText { get; set; }
 
+    // Corte: as alterações recentes mostram só o que aconteceu depois desta data e hora (ex.: ignora
+    // extrações e ajustes feitos antes). As outras abas não usam o corte.
+    [ObservableProperty]
+    public partial bool UseCutoff { get; set; }
+
+    [ObservableProperty]
+    public partial DateTimeOffset? CutoffDate { get; set; }
+
+    [ObservableProperty]
+    public partial TimeSpan CutoffTime { get; set; }
+
+    public DateTime? Cutoff => UseCutoff && CutoffDate is { } date ? date.Date + CutoffTime : null;
+
     [ObservableProperty]
     public partial string ChangeCountText { get; private set; }
 
@@ -246,6 +263,12 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     partial void OnChangeFilterTextChanged(string value) => ApplyChangeFilter();
 
+    partial void OnUseCutoffChanged(bool value) => OnCutoffChanged();
+
+    partial void OnCutoffDateChanged(DateTimeOffset? value) => OnCutoffChanged();
+
+    partial void OnCutoffTimeChanged(TimeSpan value) => OnCutoffChanged();
+
     partial void OnSearchTextChanged(string value)
     {
         if (!SearchInContent)
@@ -280,6 +303,18 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         {
             await LoadRepositoryAsync();
         }
+    }
+
+    [RelayCommand]
+    private void SetCutoffToNow()
+    {
+        var now = DateTime.Now;
+        _cutoffLoaded = false;
+        CutoffDate = now.Date;
+        CutoffTime = new TimeSpan(now.Hour, now.Minute, 0);
+        UseCutoff = true;
+        _cutoffLoaded = true;
+        OnCutoffChanged();
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -772,11 +807,14 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             3 => DateTime.Today.AddYears(-1),
             _ => (DateTime?)null
         };
+        var cutoff = Cutoff;
         var schema = SelectedSchema is null or AllSchemas ? null : SelectedSchema;
         var text = ChangeFilterText.Trim();
 
+        // O corte vale também para as pendências (data de gravação do arquivo); sem data, a linha fica.
         var items = _data.Changes
             .Where(c => c.Origin == ChangeOrigin.Pending || since is null || c.Date >= since)
+            .Where(c => cutoff is null || c.Date is null || c.Date >= cutoff)
             .Where(c => SelectedOriginIndex switch
             {
                 1 => c.Origin != ChangeOrigin.Senior,
@@ -794,7 +832,37 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         ChangeCountText = $"{items.Count} alteração(ões): " +
                           $"{items.Count(c => c.Origin == ChangeOrigin.Pending)} pendente(s) de commit, " +
                           $"{items.Count(c => c.Origin == ChangeOrigin.Commit)} em commits, " +
-                          $"{items.Count(c => c.Origin == ChangeOrigin.Senior)} registrada(s) pelo Senior";
+                          $"{items.Count(c => c.Origin == ChangeOrigin.Senior)} registrada(s) pelo Senior" +
+                          (cutoff is null ? "" : $" - depois de {DisplayFormat.Date(cutoff)}");
+    }
+
+    private void LoadCutoff(IAppSettings settings)
+    {
+        var saved = DateTime.TryParseExact(settings.GetValue(SettingNames.SeniorAuditCutoff), CutoffSettingFormat,
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var value)
+            ? value
+            : DateTime.Today;
+        CutoffDate = saved.Date;
+        CutoffTime = saved.TimeOfDay;
+        UseCutoff = settings.GetFlag(SettingNames.SeniorAuditUseCutoff);
+        _cutoffLoaded = true;
+    }
+
+    private void OnCutoffChanged()
+    {
+        if (!_cutoffLoaded)
+        {
+            return;
+        }
+
+        _settings.SetFlag(SettingNames.SeniorAuditUseCutoff, UseCutoff);
+        if (CutoffDate is { } date)
+        {
+            _settings.SetValue(SettingNames.SeniorAuditCutoff,
+                (date.Date + CutoffTime).ToString(CutoffSettingFormat, CultureInfo.InvariantCulture));
+        }
+
+        ApplyChangeFilter();
     }
 
     private Task ShowChangeAsync(ChangeItem? change) => _changeDetail.RunAsync(async ct =>

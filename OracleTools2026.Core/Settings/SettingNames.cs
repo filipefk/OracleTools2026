@@ -12,6 +12,8 @@ public static class SettingNames
     public const string SavedDirectoryConnections = "ConexoesAD";
     public const string UserSearchFilter = "FiltroPesquisaUsuarios";
     public const string SeniorArtifactsFolder = "PastaArtefatosSenior";
+    public const string SeniorAuditUseCutoff = "UsarCorteAuditoriaSenior";
+    public const string SeniorAuditCutoff = "DataCorteAuditoriaSenior";
 
     private static readonly Dictionary<string, string> FriendlyNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -25,6 +27,8 @@ public static class SettingNames
         [SavedDirectoryConnections] = "Conexões do Active Directory salvas encriptadas",
         [UserSearchFilter] = "Filtro SQL padrão para pesquisa de usuários",
         [SeniorArtifactsFolder] = "Pasta do repositório de artefatos Senior (auditoria)",
+        [SeniorAuditUseCutoff] = "Usar a data de corte nas alterações recentes da auditoria Senior",
+        [SeniorAuditCutoff] = "Data e hora de corte das alterações recentes da auditoria Senior",
         ["ConexoesFTPSalvas"] = "Conexões FTP salvas encriptadas",
         ["ConexoesSVNSalvas"] = "Conexões SVN salvas encriptadas",
         ["CaminhoExeTortoiseSVN"] = "Caminho do executável do Tortoise SVN",
@@ -36,7 +40,8 @@ public static class SettingNames
     private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase)
     {
         IncludeHeaderOnDdlExtraction,
-        InlineCompileErrorsOnDdlExtraction
+        InlineCompileErrorsOnDdlExtraction,
+        SeniorAuditUseCutoff
     };
 
     public static bool IsFlag(string name) => Flags.Contains(name);

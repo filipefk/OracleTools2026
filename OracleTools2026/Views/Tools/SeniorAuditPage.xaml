@@ -366,17 +366,21 @@
             </Grid.RowDefinitions>
 
             <Border Style="{StaticResource CardPanelStyle}">
-                <Grid ColumnSpacing="16">
+                <Grid ColumnSpacing="16" RowSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="220" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <ComboBox Header="Período" HorizontalAlignment="Stretch"
                               ItemsSource="{x:Bind vm:SeniorAuditViewModel.PeriodOptions}"
                               SelectedIndex="{x:Bind ViewModel.SelectedPeriodIndex, Mode=TwoWay}"
-                              ToolTipService.ToolTip="As alterações ainda sem commit aparecem sempre" />
+                              ToolTipService.ToolTip="As alterações ainda sem commit aparecem sempre (exceto as anteriores à data de corte)" />
                     <ComboBox Grid.Column="1" Header="Schema" HorizontalAlignment="Stretch"
                               ItemsSource="{x:Bind ViewModel.Schemas}"
                               SelectedItem="{x:Bind ViewModel.SelectedSchema, Mode=TwoWay}" />
@@ -386,6 +390,24 @@
                               ToolTipService.ToolTip="Git: o que mudou no conteúdo entre as extrações. Senior: quem gravou e quando, segundo o próprio Senior (historico.yaml)." />
                     <TextBox Grid.Column="3" Header="Filtrar" PlaceholderText="Artefato, usuário, mensagem ou commit"
                              Text="{x:Bind ViewModel.ChangeFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="12"
+                                ToolTipService.ToolTip="Mostra só as alterações feitas depois desta data e hora (commits, gravações do Senior e arquivos sem commit). Não afeta as abas Última extração e Artefatos.">
+                        <CheckBox Content="Só depois de" VerticalAlignment="Center" MinWidth="0"
+                                  IsChecked="{x:Bind ViewModel.UseCutoff, Mode=TwoWay}" />
+                        <CalendarDatePicker VerticalAlignment="Center" DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}"
+                                            IsEnabled="{x:Bind ViewModel.UseCutoff, Mode=OneWay}"
+                                            Date="{x:Bind ViewModel.CutoffDate, Mode=TwoWay}" />
+                        <TimePicker VerticalAlignment="Center" ClockIdentifier="24HourClock" MinuteIncrement="1"
+                                    IsEnabled="{x:Bind ViewModel.UseCutoff, Mode=OneWay}"
+                                    Time="{x:Bind ViewModel.CutoffTime, Mode=TwoWay}" />
+                        <Button VerticalAlignment="Center" Command="{x:Bind ViewModel.SetCutoffToNowCommand}"
+                                ToolTipService.ToolTip="Usa a data e a hora atuais como corte">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE823;" FontSize="14" />
+                                <TextBlock Text="Agora" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
 
