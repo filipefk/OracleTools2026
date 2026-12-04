@@ -15,9 +15,6 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
 {
     private const string StandardServicePrefix = "com.senior.";
 
-    // Tamanho máximo que o Senior grava no R960PRT.PRMDEF (CLOB): o que passa disso é cortado na gravação.
-    private const int ParametersLimit = 8000;
-
     private static readonly string[] ViewTextColumns = ["VIWSQL", "VIWTXT", "VIWDEF", "SQLVIW", "TXTVIW", "SQLTXT", "SQLCMD"];
 
     public async Task<IReadOnlyList<string>> GetOwnersAsync(CancellationToken cancellationToken = default)
@@ -196,36 +193,29 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         var rulesByPort = ruleRows.ToLookup(r => r.Key("PRVID", "SRVID", "PRTID"));
 
         var services = new List<SeniorService>();
-        var incompleteParameters = new List<string>();
-        var truncatedHistories = new List<string>();
         foreach (var serviceRow in serviceRows.OrderBy(s => s.Text("SRVNAM"), StringComparer.Ordinal))
         {
             var serviceName = serviceRow.Text("SRVNAM").Trim();
             var ports = new List<SeniorPort>();
             var servicePortRows = portsByService[serviceRow.Key("PRVID", "SRVID")].ToList();
-            foreach (var portRow in servicePortRows.OrderBy(p => p.Text("PRTNAM"), StringComparer.Ordinal))
+
+            // O Senior grava o PRMDEF em partes de até 8000 caracteres, uma linha do R960PRT por parte (PRMSEQ 0, 1, 2...):
+            // o XML é a junção das partes em ordem. Os demais campos vêm da primeira parte.
+            var portParts = servicePortRows
+                .GroupBy(p => p.Key("PRVID", "SRVID", "PRTID"))
+                .Select(g => g.OrderBy(p => p["PRMSEQ"] is decimal sequence ? sequence : 0).ToList());
+            foreach (var parts in portParts.OrderBy(g => g[0].Text("PRTNAM"), StringComparer.Ordinal))
             {
+                var portRow = parts[0];
                 var portName = portRow.Text("PRTNAM").Trim();
-                var parameters = portRow.Text("PRMDEF").Trim();
+                var parameters = string.Concat(parts.Select(p => p.Text("PRMDEF"))).Trim();
                 var (ruleSource, ruleError) = DecodeRule(rulesByPort[portRow.Key("PRVID", "SRVID", "PRTID")].ToList());
-                var portParameters = parameters.Length == 0 ? null : RemoveChangeHistory(parameters, out var historyTruncated);
-                if (portParameters is not null)
-                {
-                    if (historyTruncated)
-                    {
-                        truncatedHistories.Add($"{serviceName}/{portName}");
-                    }
-                    else if (IsIncomplete(portParameters))
-                    {
-                        incompleteParameters.Add($"{serviceName}/{portName}");
-                    }
-                }
 
                 ports.Add(new SeniorPort(
                     serviceName,
                     portName,
-                    SeniorColumns.ToAttributes(portRow, SeniorColumns.Port, "PRVID", "SRVID", "PRTID", "PRTNAM", "PRMDEF"),
-                    portParameters,
+                    SeniorColumns.ToAttributes(portRow, SeniorColumns.Port, "PRVID", "SRVID", "PRTID", "PRTNAM", "PRMDEF", "PRMSEQ"),
+                    parameters.Length == 0 ? null : RemoveChangeHistory(parameters),
                     ruleSource,
                     ruleError,
                     readHistory ? ReadChangeHistory(serviceName, portName, parameters, warnings) : []));
@@ -236,18 +226,6 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                 SeniorColumns.ToAttributes(serviceRow, SeniorColumns.Service, "PRVID", "SRVID", "SRVNAM"),
                 ports,
                 SeniorColumns.LastChange([serviceRow, .. servicePortRows])));
-        }
-
-        if (incompleteParameters.Count > 0)
-        {
-            warnings.Add($"Parâmetros incompletos no banco em {incompleteParameters.Count} porta(s), porque o Senior grava no máximo " +
-                $"{ParametersLimit} caracteres do PRMDEF; o parametros.xml sai cortado como está gravado: {string.Join(", ", incompleteParameters)}");
-        }
-
-        if (readHistory && truncatedHistories.Count > 0)
-        {
-            warnings.Add($"Histórico de alterações cortado no banco em {truncatedHistories.Count} porta(s), porque o Senior grava no máximo " +
-                $"{ParametersLimit} caracteres do PRMDEF; as alterações mais recentes não constam no historico.yaml: {string.Join(", ", truncatedHistories)}");
         }
 
         return services;
@@ -270,24 +248,8 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
     }
 
     // O histórico de alterações do PRMDEF muda a cada gravação: sai do parametros.xml e vai para o historico.yaml.
-    // O Senior grava no máximo 8000 caracteres do PRMDEF e o <changeHistory> é o último elemento antes do
-    // </params>: quando o corte cai nele, os parâmetros estão inteiros e só falta fechar a raiz.
-    private static string RemoveChangeHistory(string parameters, out bool historyTruncated)
-    {
-        var text = parameters.ReplaceLineEndings("\n");
-        var truncated = TruncatedChangeHistoryRegex().Match(text);
-        historyTruncated = truncated.Success;
-        if (truncated.Success)
-        {
-            text = text[..truncated.Index] + (text.StartsWith("<params", StringComparison.OrdinalIgnoreCase) ? "</params>" : "");
-        }
-
-        return ChangeHistoryRegex().Replace(text, "");
-    }
-
-    private static bool IsIncomplete(string parameters) =>
-        parameters.StartsWith("<params", StringComparison.OrdinalIgnoreCase)
-        && !parameters.TrimEnd().EndsWith("</params>", StringComparison.OrdinalIgnoreCase);
+    private static string RemoveChangeHistory(string parameters) =>
+        ChangeHistoryRegex().Replace(parameters.ReplaceLineEndings("\n"), "");
 
     private static IReadOnlyList<SeniorChange> ReadChangeHistory(
         string serviceName, string portName, string parameters, List<string> warnings)
@@ -668,7 +630,4 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
 
     [GeneratedRegex(@"[ \t]*<changeHistory\b[^>]*/>\n?|[ \t]*<changeHistory\b.*?</changeHistory>\n?", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex ChangeHistoryRegex();
-
-    [GeneratedRegex(@"[ \t]*<changeHistory\b[^>/]*>[^<]*\z", RegexOptions.IgnoreCase)]
-    private static partial Regex TruncatedChangeHistoryRegex();
 }

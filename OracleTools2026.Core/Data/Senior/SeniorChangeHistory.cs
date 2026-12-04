@@ -16,6 +16,11 @@ internal static partial class SeniorChangeHistory
         var match = ContentRegex().Match(parameters);
         if (!match.Success)
         {
+            if (OpenTagRegex().IsMatch(parameters))
+            {
+                throw new FormatException("o <changeHistory> não tem a tag de fechamento (PRMDEF incompleto)");
+            }
+
             return [];
         }
 
@@ -25,11 +30,6 @@ internal static partial class SeniorChangeHistory
             return [];
         }
 
-        return match.Groups["closed"].Success ? ParseComplete(content) : ParseTruncated(content);
-    }
-
-    private static IReadOnlyList<SeniorChange> ParseComplete(string content)
-    {
         var json = Encoding.UTF8.GetString(Convert.FromBase64String(content));
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object
@@ -39,40 +39,17 @@ internal static partial class SeniorChangeHistory
             return [];
         }
 
-        return entries.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Select(ToChange).ToList();
-    }
-
-    // O Senior corta o PRMDEF em 8000 caracteres e o corte pode cair no meio do Base64: decodifica o trecho
-    // inteiro e aproveita as entradas completas (objetos sem aninhamento); as mais recentes ficam de fora.
-    private static IReadOnlyList<SeniorChange> ParseTruncated(string content)
-    {
-        var base64 = WhitespaceRegex().Replace(content, "");
-        base64 = base64[..(base64.Length - base64.Length % 4)];
-        var json = Encoding.UTF8.GetString(Convert.FromBase64String(base64));
-
-        var start = json.IndexOf("\"logInfo_list\"", StringComparison.Ordinal);
-        if (start < 0)
-        {
-            return [];
-        }
-
         var changes = new List<SeniorChange>();
-        foreach (Match entry in FlatObjectRegex().Matches(json, start))
+        foreach (var entry in entries.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object))
         {
-            using var document = JsonDocument.Parse(entry.Value);
-            changes.Add(ToChange(document.RootElement));
+            var attributes = new List<SeniorAttribute>();
+            AddNumber(attributes, entry, "version", "versao");
+            AddNumber(attributes, entry, "userId", "codigo_usuario");
+            AddNumber(attributes, entry, "reason", "motivo");
+            changes.Add(new SeniorChange(Date(entry), Text(entry, "userName"), attributes));
         }
 
         return changes;
-    }
-
-    private static SeniorChange ToChange(JsonElement entry)
-    {
-        var attributes = new List<SeniorAttribute>();
-        AddNumber(attributes, entry, "version", "versao");
-        AddNumber(attributes, entry, "userId", "codigo_usuario");
-        AddNumber(attributes, entry, "reason", "motivo");
-        return new SeniorChange(Date(entry), Text(entry, "userName"), attributes);
     }
 
     private static void AddNumber(List<SeniorAttribute> attributes, JsonElement entry, string property, string key)
@@ -99,13 +76,9 @@ internal static partial class SeniorChangeHistory
         return new DateTime(date.Ticks - date.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified);
     }
 
-    // Sem o </changeHistory> (PRMDEF cortado), o conteúdo vai até o fim do texto.
-    [GeneratedRegex(@"<changeHistory\b[^>/]*>(?:(?<content>[^<]*?)(?<closed></changeHistory>)|(?<content>[^<]*)\z)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<changeHistory\b[^>/]*>(?<content>.*?)</changeHistory>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex ContentRegex();
 
-    [GeneratedRegex(@"\{[^{}]*\}")]
-    private static partial Regex FlatObjectRegex();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex WhitespaceRegex();
+    [GeneratedRegex(@"<changeHistory\b[^>/]*>", RegexOptions.IgnoreCase)]
+    private static partial Regex OpenTagRegex();
 }
