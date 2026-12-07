@@ -15,10 +15,10 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.400" />
-    <PackageReference Include="System.DirectoryServices" Version="10.0.14" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+    <PackageReference Include="System.DirectoryServices" Version="11.0.0" />
     <!-- Dependência do Oracle.ManagedDataAccess.Core; a versão 8.0.1 tem vulnerabilidades conhecidas. -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
   </ItemGroup>
 
 </Project>
