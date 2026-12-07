@@ -39,6 +39,8 @@
     <Content Include="OracleTools.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- Visualizador de código: Monaco Editor local (wwwroot/monaco) e a página code-viewer.html. -->
+    <Content Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Visualizador de código</title>
+    <link rel="stylesheet" data-name="vs/editor/editor.main" href="monaco/vs/editor/editor.main.css">
+    <style>
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #FFFFFF; }
+        body.escuro { background: #1E1E1E; }
+        .area { position: absolute; inset: 0; }
+        .oculto { display: none; }
+        .termo-encontrado { background-color: rgba(255, 200, 0, 0.45); border-radius: 2px; }
+        body.escuro .termo-encontrado { background-color: rgba(255, 200, 0, 0.30); }
+    </style>
+</head>
+<body>
+    <div id="texto" class="area"></div>
+    <div id="diff" class="area oculto"></div>
+    <script src="monaco/vs/loader.js"></script>
+    <script>
+        // Visualizador somente leitura (Monaco), controlado pelo C# (Controls/CodeView.xaml.cs).
+        // O C# chama as funções globais abaixo por ExecuteScriptAsync; a página avisa por postMessage:
+        //   'pronto' e 'alteracoes:' + { atual, total } (posição na navegação entre as alterações do diff).
+        const avisar = (mensagem) => window.chrome.webview.postMessage(mensagem);
+        let editor = null;
+        let diffEditor = null;
+        let decoracoes = [];
+        let temaEscuro = false;
+
+        const opcoesComuns = {
+            readOnly: true,
+            domReadOnly: true,
+            automaticLayout: true,
+            minimap: { enabled: false },
+            wordWrap: 'off',
+            fontFamily: "Consolas, 'Courier New', monospace",
+            fontSize: 13,
+            tabSize: 4,
+            scrollBeyondLastLine: false,
+            links: false,
+            renderValidationDecorations: 'off',
+            unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
+            fixedOverflowWidgets: true,
+            contextmenu: true
+        };
+
+        const mostrarArea = (diff) => {
+            document.getElementById('texto').classList.toggle('oculto', diff);
+            document.getElementById('diff').classList.toggle('oculto', !diff);
+        };
+
+        const linguagemValida = (linguagem) =>
+            monaco.languages.getLanguages().some(l => l.id === linguagem) ? linguagem : 'plaintext';
+
+        // { texto, linguagem, linha, termo }: troca o modelo; com linha, centraliza e seleciona; com termo, destaca as ocorrências.
+        window.mostrarTexto = (dados) => {
+            mostrarArea(false);
+            alteracoes = [];
+            alteracaoAtual = 0;
+            avisarAlteracoes();
+            const anterior = editor.getModel();
+            const modelo = monaco.editor.createModel(dados.texto || '', linguagemValida(dados.linguagem));
+            editor.setModel(modelo);
+            if (anterior) anterior.dispose();
+            decoracoes = [];
+
+            if (dados.termo) {
+                const achados = modelo.findMatches(dados.termo, false, false, false, null, false);
+                decoracoes = editor.deltaDecorations([], achados.map(a => ({
+                    range: a.range,
+                    options: { inlineClassName: 'termo-encontrado', overviewRuler: { color: '#FFC800', position: monaco.editor.OverviewRulerLane.Center } }
+                })));
+            }
+
+            if (dados.linha && dados.linha >= 1 && dados.linha <= modelo.getLineCount()) {
+                editor.revealLineInCenter(dados.linha);
+                editor.setSelection(new monaco.Selection(dados.linha, 1, dados.linha, modelo.getLineMaxColumn(dados.linha)));
+            } else {
+                editor.setScrollTop(0);
+                editor.setPosition({ lineNumber: 1, column: 1 });
+            }
+        };
+
+        // Navegação entre as alterações do diff: a lista vem do Monaco a cada cálculo (onDidUpdateDiff).
+        let alteracoes = [];
+        let alteracaoAtual = 0;
+        let irParaPrimeira = false;
+
+        // Numa remoção não há linhas no modificado (modifiedEndLineNumber = 0): o início aponta a linha anterior.
+        const inicioNoModificado = (a) => Math.max(1, a.modifiedStartLineNumber);
+        const inicioNoOriginal = (a) => Math.max(1, a.originalStartLineNumber);
+
+        const avisarAlteracoes = () =>
+            avisar('alteracoes:' + JSON.stringify({ atual: alteracaoAtual, total: alteracoes.length }));
+
+        const posicionarNaAlteracao = (indice) => {
+            const alteracao = alteracoes[indice];
+            const modificado = diffEditor.getModifiedEditor();
+            const linha = inicioNoModificado(alteracao);
+            alteracaoAtual = indice + 1;
+            modificado.setPosition({ lineNumber: linha, column: 1 });
+            modificado.revealLineInCenter(linha);
+            diffEditor.getOriginalEditor().revealLineInCenter(inicioNoOriginal(alteracao));
+        };
+
+        // direcao: 'proxima' ou 'anterior' (com volta ao início/fim). Devolve { atual, total }.
+        window.irParaAlteracao = (direcao) => {
+            if (alteracoes.length > 0) {
+                const linhaCursor = diffEditor.getModifiedEditor().getPosition()?.lineNumber ?? 0;
+                const inicios = alteracoes.map(inicioNoModificado);
+                let indice;
+                if (direcao === 'anterior') {
+                    indice = -1;
+                    inicios.forEach((linha, i) => { if (linha < linhaCursor) indice = i; });
+                    if (indice < 0) indice = alteracoes.length - 1;
+                } else {
+                    indice = inicios.findIndex(linha => linha > linhaCursor);
+                    if (indice < 0) indice = 0;
+                }
+                posicionarNaAlteracao(indice);
+            }
+            avisarAlteracoes();
+            return { atual: alteracaoAtual, total: alteracoes.length };
+        };
+
+        // { original, modificado, linguagem }: diferença lado a lado.
+        window.mostrarDiff = (dados) => {
+            mostrarArea(true);
+            alteracoes = [];
+            alteracaoAtual = 0;
+            irParaPrimeira = true;
+            const linguagem = linguagemValida(dados.linguagem);
+            const anterior = diffEditor.getModel();
+            diffEditor.setModel({
+                original: monaco.editor.createModel(dados.original || '', linguagem),
+                modified: monaco.editor.createModel(dados.modificado || '', linguagem)
+            });
+            if (anterior) {
+                anterior.original.dispose();
+                anterior.modified.dispose();
+            }
+        };
+
+        window.definirTema = (escuro) => {
+            temaEscuro = escuro;
+            document.body.classList.toggle('escuro', escuro);
+            if (window.monaco) monaco.editor.setTheme(escuro ? 'vs-dark' : 'vs');
+        };
+
+        // Regras Senior (LSP): sem diferença entre maiúsculas e minúsculas, comentários @ ... @ e /* ... */.
+        const registrarLsp = () => {
+            monaco.languages.register({ id: 'lsp', extensions: ['.lsp'], aliases: ['LSP', 'Senior'] });
+            monaco.languages.setLanguageConfiguration('lsp', {
+                comments: { blockComment: ['/*', '*/'] },
+                brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+                autoClosingPairs: [{ open: '(', close: ')' }, { open: '"', close: '"' }]
+            });
+            monaco.languages.setMonarchTokensProvider('lsp', {
+                ignoreCase: true,
+                defaultToken: '',
+                keywords: [
+                    'definir', 'se', 'senao', 'inicio', 'fim', 'enquanto', 'para', 'pare', 'continue', 'vapara',
+                    'funcao', 'retorna', 'retornar', 'execsql', 'e', 'ou', 'nao', 'cancel', 'cancelar'
+                ],
+                typeKeywords: ['alfa', 'numero', 'data', 'cursor', 'lista', 'tabela', 'grid', 'interno', 'end'],
+                cursorMethods: [
+                    'sql', 'abrircursor', 'fecharcursor', 'achou', 'naoachou', 'proximo', 'iniciartransacao',
+                    'finalizartransacao', 'desfazertransacao', 'usaabrangencia'
+                ],
+                operators: ['=', '<>', '<', '>', '<=', '>=', '+', '-', '*', '/', '%'],
+                symbols: /[=><!~?:&|+\-*\/\^%]+/,
+                tokenizer: {
+                    root: [
+                        [/@/, 'comment', '@comentarioArroba'],
+                        [/\/\*/, 'comment', '@comentarioBloco'],
+                        [/"/, 'string', '@texto'],
+                        [/\.([a-zA-Z_]\w*)/, { cases: { '$1@cursorMethods': 'predefined', '@default': '' } }],
+                        [/[a-zA-Z_À-ÿ][\wÀ-ÿ]*/, {
+                            cases: { '@keywords': 'keyword', '@typeKeywords': 'type', '@default': 'identifier' }
+                        }],
+                        [/\d+([.,]\d+)?/, 'number'],
+                        [/[{}()\[\]]/, '@brackets'],
+                        [/@symbols/, { cases: { '@operators': 'operator', '@default': '' } }],
+                        [/[;,.]/, 'delimiter'],
+                        [/\s+/, 'white']
+                    ],
+                    comentarioArroba: [[/[^@]+/, 'comment'], [/@/, 'comment', '@pop']],
+                    comentarioBloco: [[/[^*]+/, 'comment'], [/\*\//, 'comment', '@pop'], [/\*/, 'comment']],
+                    texto: [[/[^"]+/, 'string'], [/""/, 'string'], [/"/, 'string', '@pop']]
+                }
+            });
+        };
+
+        require.config({ paths: { vs: 'monaco/vs' } });
+        require(['vs/editor/editor.main'], () => {
+            registrarLsp();
+            const tema = temaEscuro ? 'vs-dark' : 'vs';
+            editor = monaco.editor.create(document.getElementById('texto'), {
+                ...opcoesComuns,
+                value: '',
+                language: 'plaintext',
+                theme: tema,
+                lineNumbers: 'on'
+            });
+            diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+                ...opcoesComuns,
+                theme: tema,
+                originalEditable: false,
+                renderSideBySide: true,
+                ignoreTrimWhitespace: false,
+                renderOverviewRuler: true,
+                enableSplitViewResizing: true
+            });
+            diffEditor.onDidUpdateDiff(() => {
+                alteracoes = diffEditor.getLineChanges() || [];
+                if (alteracaoAtual > alteracoes.length) alteracaoAtual = 0;
+                if (irParaPrimeira) {
+                    irParaPrimeira = false;
+                    if (alteracoes.length > 0) posicionarNaAlteracao(0);
+                }
+                avisarAlteracoes();
+            });
+            // Alt+↓ / Alt+↑: próxima e anterior alteração (F7 / Shift+F7 do Monaco também funcionam).
+            for (const lado of [diffEditor.getModifiedEditor(), diffEditor.getOriginalEditor()]) {
+                lado.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.DownArrow, () => window.irParaAlteracao('proxima'));
+                lado.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.UpArrow, () => window.irParaAlteracao('anterior'));
+            }
+            avisar('pronto');
+        });
+    </script>
+</body>
+</html>

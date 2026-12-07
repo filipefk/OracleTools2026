@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using OracleTools2026.Presentation;
 using OracleTools2026.UI;
 using OracleTools2026.ViewModels;
 using OracleTools2026.ViewModels.SeniorAudit;
@@ -31,10 +30,6 @@ public sealed partial class SeniorAuditPage : ToolPage
         ContentTable.RowContextFlyoutOpening += (_, e) => ShowCopyMenu(ContentTable, e, ViewModel.ContentMatches.HasSelection);
         ArtifactHistoryTable.RowContextFlyoutOpening += (_, e) => ShowCopyMenu(ArtifactHistoryTable, e, ViewModel.ArtifactHistory.HasSelection);
         ArtifactCommitsTable.RowContextFlyoutOpening += (_, e) => ShowCopyMenu(ArtifactCommitsTable, e, ViewModel.ArtifactCommits.HasSelection);
-
-        AttachDiffList(ChangeDiffList);
-        AttachDiffList(ExtractionDiffList);
-        AttachDiffList(ArtifactDiffList);
 
         ViewModel.ArtifactRequested += ViewModel_ArtifactRequested;
     }
@@ -148,14 +143,33 @@ public sealed partial class SeniorAuditPage : ToolPage
             }
         }
 
-        ArtifactTree.SelectedItem = node;
+        // O TreeView.SelectedItem definido por código às vezes é ignorado até o primeiro clique na árvore;
+        // o SelectedNode do nó do contêiner é aplicado sempre.
         container ??= RealizeContainer(node);
-        if (container is not null)
+        if (container is not null && ArtifactTree.NodeFromContainer(container) is { } treeNode)
         {
-            container.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.4, AnimationDesired = false });
-            container.Focus(FocusState.Programmatic);
+            ArtifactTree.SelectedNode = treeNode;
         }
+        else
+        {
+            ArtifactTree.SelectedItem = node;
+        }
+
+        // Os itens acabados de expandir só têm a posição final depois de medidos: rola no passo seguinte.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            ArtifactTree.UpdateLayout();
+            if (RealizeContainer(node) is { } target)
+            {
+                target.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.4, AnimationDesired = false });
+                target.Focus(FocusState.Programmatic);
+            }
+        });
     }
+
+    // A lista interna da TreeView contém TreeViewNode (com o item em Content) ou o próprio item.
+    private static object? FindListItem(ListViewBase list, ArtifactNode item) =>
+        list.Items.FirstOrDefault(i => i == item || (i as TreeViewNode)?.Content == item);
 
     private TreeViewItem? RealizeContainer(ArtifactNode item)
     {
@@ -164,9 +178,7 @@ public sealed partial class SeniorAuditPage : ToolPage
             return realized;
         }
 
-        // A lista interna da TreeView contém TreeViewNode (com o item em Content) ou o próprio item.
-        if (FindDescendant<ListViewBase>(ArtifactTree) is not { } list ||
-            list.Items.FirstOrDefault(i => i == item || (i as TreeViewNode)?.Content == item) is not { } listItem)
+        if (FindDescendant<ListViewBase>(ArtifactTree) is not { } list || FindListItem(list, item) is not { } listItem)
         {
             return null;
         }
@@ -233,46 +245,6 @@ public sealed partial class SeniorAuditPage : ToolPage
         {
             menu.Items.Clear();
             menu.AddCopyItems(table, e.Item, hasSelection);
-        }
-    }
-
-    // Ctrl+C e menu de contexto para copiar as linhas do diff (no formato do git: +, - ou espaço).
-    private static void AttachDiffList(ListView list)
-    {
-        var accelerator = new KeyboardAccelerator { Key = VirtualKey.C, Modifiers = VirtualKeyModifiers.Control };
-        accelerator.Invoked += (_, e) =>
-        {
-            e.Handled = true;
-            CopyDiff(list, selectedOnly: true);
-        };
-        list.KeyboardAccelerators.Add(accelerator);
-        list.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-
-        var menu = new MenuFlyout();
-        menu.Opening += (_, _) =>
-        {
-            menu.Items.Clear();
-            if (list.SelectedItems.Count > 0)
-            {
-                menu.Add("Copiar linhas selecionadas", Glyphs.Copy, () => CopyDiff(list, selectedOnly: true));
-            }
-
-            menu.Add("Copiar toda a diferença", null, () => CopyDiff(list, selectedOnly: false));
-        };
-        list.ContextFlyout = menu;
-    }
-
-    private static void CopyDiff(ListView list, bool selectedOnly)
-    {
-        var selected = selectedOnly ? list.SelectedItems.ToHashSet() : null;
-        var lines = list.Items
-            .OfType<DiffLineItem>()
-            .Where(i => selected is null || selected.Contains(i))
-            .Select(i => i.ToString())
-            .ToList();
-        if (lines.Count > 0)
-        {
-            App.GetService<IClipboardService>().SetText(string.Join("\r\n", lines));
         }
     }
 }

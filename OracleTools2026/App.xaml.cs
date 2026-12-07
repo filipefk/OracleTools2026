@@ -30,6 +30,8 @@ public partial class App : Application
     public App()
     {
         DiagnosticLog.Install();
+        // Dados do WebView2 (visualizador de código) no %APPDATA%: a pasta do programa não é gravável.
+        Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", AppFiles.GetUserDataPath("WebView2"));
         InitializeComponent();
         _host = CreateHost();
 

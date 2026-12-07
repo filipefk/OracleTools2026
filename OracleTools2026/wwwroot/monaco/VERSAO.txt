@@ -1,0 +1,1 @@
+monaco-editor 0.52.2 (npm), pasta min/vs reduzida: só xml, sql e yaml (a LSP é definida em code-viewer.html).

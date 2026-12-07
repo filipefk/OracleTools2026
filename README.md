@@ -30,7 +30,7 @@ OracleTools2026.Core/           # Biblioteca sem interface
 ├── Settings/                   # Preferências no registro, conexões salvas e criptografia compatível com o original
 ├── Data/                       # Acesso ao Oracle: sessão, listagens, DDL, usuários, recompilação, sessões, jobs, DBLINKs, scripts, artefatos Senior
 ├── Services/                   # Saída da DDL, arquivos auxiliares, nomes reais, Active Directory, nova instância, aviso sonoro, Git (só leitura), leitura do repositório Senior
-├── Formatting/                 # Formatos das listas (datas, durações, valores, texto separado por TAB), YAML e diff do Git
+├── Formatting/                 # Formatos das listas (datas, durações, valores, texto separado por TAB), YAML e linguagem do realce de código
 ├── Presentation/               # Interfaces usadas pelos ViewModels (IToolHost, IClipboardService, IToolNavigator...)
 └── ViewModels/                 # Um ViewModel por ferramenta e diálogo (base ToolViewModelBase)
 OracleTools2026/                # App WinUI 3
@@ -40,7 +40,8 @@ OracleTools2026/                # App WinUI 3
 ├── Views/                      # MainWindow (menu lateral), ToolWindow (ferramenta em janela própria), HomePage, SettingsPage
 │   ├── Tools/                  # Uma página por ferramenta (base ToolPage)
 │   └── Dialogs/                # Login no Oracle e no AD, informações do banco
-├── Controls/                   # ToolStatusBar (status, progresso e Cancelar)
+├── Controls/                   # ToolStatusBar (status, progresso e Cancelar) e CodeView (visualizador de código)
+├── wwwroot/                    # Página do visualizador de código e o Monaco Editor (local, sem internet)
 ├── Styles/                     # Estilos e cores das listas
 └── UI/                         # Janelas, diálogos, área de transferência, navegação entre ferramentas, utilitários das listas
 ```
@@ -147,9 +148,9 @@ Extensões dos arquivos gerados:
   - **Senior**: cada gravação dos `historico.yaml` (quem gravou a porta ou o vínculo da regra, e quando, segundo o próprio Senior).
   - Arquivos da raiz que não são artefatos (`.gitignore`, `CLAUDE.md`, `README.md`) ficam fora da lista e da contagem de pendências; commits só com eles também. O `relatorio-extracao.txt` também fica fora da lista (o histórico dele está na aba **Última extração**).
   - **Só depois de** (data e hora de corte, com o botão **Agora**): mostra só o que aconteceu depois do corte — commits, gravações do Senior e arquivos sem commit (pela data de gravação do arquivo) —, para ignorar extrações e ajustes anteriores. Vale junto com o período e só nesta aba (Última extração e Artefatos não mudam). O corte e se ele está ligado ficam no registro (`DataCorteAuditoriaSenior` e `UsarCorteAuditoriaSenior`).
-  - Selecionar a linha mostra a diferença colorida (linhas incluídas e removidas) ou todos os campos da gravação do Senior. Duplo clique ou o menu de contexto levam ao artefato.
-- **Artefatos**: árvore por schema (Webservices › serviço › porta, Tabelas `USU_T*`, Campos `USU_*` em tabelas padrão, Listas, Visões, Regras por módulo, `dependencias.yaml`) com filtro instantâneo pelo nome. **Procurar no conteúdo dos arquivos** procura o texto dentro dos arquivos (ex.: uma tabela citada no fonte LSP) e lista arquivo, linha e trecho. Para o artefato selecionado: os arquivos (conteúdo), as gravações no Senior (`historico.yaml`) e os commits que o alteraram, com a diferença de cada um (as pendências aparecem primeiro).
-- Nos diffs, Ctrl+C e o menu de contexto copiam as linhas no formato do Git (`+`, `-`).
+  - Selecionar a linha mostra a diferença lado a lado (escolhendo o arquivo, quando o commit altera mais de um) ou todos os campos da gravação do Senior. Duplo clique ou o menu de contexto levam ao artefato.
+- **Artefatos**: árvore por schema (Webservices › serviço › porta, Tabelas `USU_T*`, Campos `USU_*` em tabelas padrão, Listas, Visões, Regras por módulo, `dependencias.yaml`) com filtro instantâneo pelo nome. **Procurar no conteúdo dos arquivos** procura o texto dentro dos arquivos (ex.: uma tabela citada no fonte LSP) e lista arquivo, linha e trecho. Ao escolher um resultado, o arquivo abre na linha encontrada, com o texto procurado em destaque. Para o artefato selecionado: os arquivos (conteúdo), as gravações no Senior (`historico.yaml`) e os commits que o alteraram, com a diferença de cada um (as pendências aparecem primeiro).
+- Conteúdo e diferenças aparecem no **Monaco Editor** (o editor do VS Code, copiado localmente, somente leitura), com realce de sintaxe para XML, YAML, SQL e LSP (regras Senior), números de linha, busca (Ctrl+F) e as cores do tema claro/escuro. As diferenças são lado a lado (versão anterior à esquerda): num commit, entre o commit anterior e ele; nas pendências, entre o último commit e o arquivo na pasta. O diff abre na primeira alteração, e as setas ↑/↓ na faixa acima do diff (ou Alt+↑/Alt+↓) vão à alteração anterior e à próxima, mostrando "Alteração 2 de 5". Requer o WebView2 Runtime (já presente no Windows 11); sem ele, o texto aparece sem realce.
 
 ### Extrair script de criação de usuários (`ExtractUserPage`)
 - Lista os usuários do banco filtrando por owner (todos, que sejam owner de objetos ou que não sejam), profile, parte do nome e um **filtro SQL** livre opcional (condição extra, sem `WHERE` nem o primeiro `AND`, guardada na preferência `FiltroPesquisaUsuarios` do original).

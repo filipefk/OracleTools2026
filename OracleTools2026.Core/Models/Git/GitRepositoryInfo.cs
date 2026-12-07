@@ -9,4 +9,7 @@ public sealed record GitRepositoryInfo(string Folder, string TopLevel, string Pr
         Prefix.Length == 0 ? repositoryPath
         : repositoryPath.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? repositoryPath[Prefix.Length..]
         : null;
+
+    // Caminho relativo à pasta aberta -> caminho a partir da raiz do repositório (usado em "<rev>:<caminho>").
+    public string ToRepositoryPath(string folderPath) => Prefix + folderPath.Replace('\\', '/');
 }

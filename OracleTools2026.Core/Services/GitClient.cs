@@ -85,20 +85,12 @@ public sealed class GitClient
         return changes;
     }
 
-    public Task<string> GetCommitDiffAsync(GitRepositoryInfo repository, string sha, IReadOnlyList<string> pathSpecs,
+    // Conteúdo de um arquivo (caminho relativo à pasta aberta) numa revisão: "git show <rev>:<caminho>".
+    public Task<string> GetFileAtRevisionAsync(GitRepositoryInfo repository, string revision, string folderPath,
         CancellationToken cancellationToken) =>
         RunAsync(repository.Folder,
-            ["show", "--no-renames", "--no-ext-diff", "--no-textconv", "--format=", sha, "--", .. Specs(pathSpecs)],
+            ["show", "--no-textconv", revision + ":" + repository.ToRepositoryPath(folderPath)],
             cancellationToken);
-
-    // Diferença entre o último commit e os arquivos da pasta (alterações já indexadas ou não).
-    public Task<string> GetPendingDiffAsync(GitRepositoryInfo repository, IReadOnlyList<string> pathSpecs,
-        CancellationToken cancellationToken) =>
-        RunAsync(repository.Folder,
-            ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "HEAD", "--", .. Specs(pathSpecs)],
-            cancellationToken);
-
-    public static string LiteralPathSpec(string path) => ":(literal)" + path;
 
     private static IEnumerable<string> Specs(IReadOnlyList<string> pathSpecs) => pathSpecs.Count > 0 ? pathSpecs : ["."];
 

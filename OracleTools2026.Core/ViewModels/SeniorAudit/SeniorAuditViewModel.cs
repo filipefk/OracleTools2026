@@ -4,6 +4,7 @@ using OracleTools2026.Formatting;
 using OracleTools2026.Models;
 using OracleTools2026.Models.Git;
 using OracleTools2026.Models.Senior.Audit;
+using OracleTools2026.Presentation;
 using OracleTools2026.Services;
 using OracleTools2026.Settings;
 using System.Collections.ObjectModel;
@@ -49,11 +50,10 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     private readonly SeniorContentSearch _contentSearch;
     private readonly DdlOutputService _output;
     private readonly IAppSettings _settings;
-    private readonly LatestOperation _changeDetail = new();
-    private readonly LatestOperation _extractionDetail = new();
     private readonly LatestOperation _artifactFile = new();
-    private readonly LatestOperation _artifactDiff = new();
     private SeniorAuditData? _data;
+    private (string FileName, int Line, string Highlight)? _artifactFileTarget;
+    private string _contentSearchText = "";
     private Dictionary<string, ArtifactNode> _nodesById = new(StringComparer.OrdinalIgnoreCase);
     private bool _cutoffLoaded;
 
@@ -69,6 +69,9 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         _contentSearch = contentSearch;
         _output = output;
         _settings = settings;
+        ExtractionDiff = new FileDiffViewModel(git, ShowError, MaxFileLength);
+        ChangeDiff = new FileDiffViewModel(git, ShowError, MaxFileLength);
+        ArtifactDiff = new FileDiffViewModel(git, ShowError, MaxFileLength);
 
         RepositoryFolder = InitialFolder(settings);
         RepositoryHeader = "Repositório não aberto";
@@ -77,49 +80,55 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         PendingText = "";
         IsRepositoryExpanded = RepositoryFolder.Length == 0 || !Directory.Exists(RepositoryFolder);
         ExtractionCards = [];
-        ExtractionDiff = [];
         SelectedSchema = AllSchemas;
         SelectedPeriodIndex = 1;
         ChangeFilterText = "";
         LoadCutoff(settings);
+        IsChangeFilterExpanded = true;
         ChangeCountText = "";
-        ChangeDiff = [];
         ChangeDetailTitle = NoChangeSelectedText;
         ArtifactNodes = [];
         SearchText = "";
         ArtifactCountText = "";
         ArtifactTitle = "Nenhum artefato selecionado";
         ArtifactSubtitle = "";
-        ArtifactFileContent = "";
-        ArtifactDiff = [];
 
         Changes.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Changes.SelectedItem))
             {
-                _ = ShowChangeAsync(Changes.SelectedItem);
+                ShowChange(Changes.SelectedItem);
             }
         };
         ExtractionCommits.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ExtractionCommits.SelectedItem))
             {
-                _ = _extractionDetail.RunAsync(async ct => ExtractionDiff = await GetDiffItemsAsync(ExtractionCommits.SelectedItem, ct), ShowError);
+                ShowCommitDiff(ExtractionDiff, ExtractionCommits.SelectedItem);
             }
         };
         ArtifactCommits.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ArtifactCommits.SelectedItem))
             {
-                _ = _artifactDiff.RunAsync(async ct => ArtifactDiff = await GetDiffItemsAsync(ArtifactCommits.SelectedItem, ct), ShowError);
+                ShowCommitDiff(ArtifactDiff, ArtifactCommits.SelectedItem);
             }
         };
         ContentMatches.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ContentMatches.SelectedItem) && ContentMatches.SelectedItem is { } match)
             {
+                // Abre o arquivo na linha encontrada, com o texto procurado em destaque.
                 ShowArtifact(match.Match.Artifact);
-                SelectedArtifactFile = match.FileName;
+                _artifactFileTarget = (match.FileName, match.LineNumber, _contentSearchText);
+                if (SelectedArtifactFile == match.FileName)
+                {
+                    _ = LoadArtifactFileAsync(match.FileName);
+                }
+                else
+                {
+                    SelectedArtifactFile = match.FileName;
+                }
             }
         };
     }
@@ -162,8 +171,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     public ItemList<CommitItem> ExtractionCommits { get; } = new();
 
-    [ObservableProperty]
-    public partial IReadOnlyList<DiffLineItem> ExtractionDiff { get; private set; }
+    public FileDiffViewModel ExtractionDiff { get; }
 
     // Alterações recentes
     public ItemList<ChangeItem> Changes { get; } = new();
@@ -171,29 +179,64 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     public ObservableCollection<string> Schemas { get; } = [AllSchemas];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial string? SelectedSchema { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial int SelectedPeriodIndex { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial int SelectedOriginIndex { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial string ChangeFilterText { get; set; }
 
     // Corte: as alterações recentes mostram só o que aconteceu depois desta data e hora (ex.: ignora
     // extrações e ajustes feitos antes). As outras abas não usam o corte.
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial bool UseCutoff { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial DateTimeOffset? CutoffDate { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial TimeSpan CutoffTime { get; set; }
 
     public DateTime? Cutoff => UseCutoff && CutoffDate is { } date ? date.Date + CutoffTime : null;
+
+    [ObservableProperty]
+    public partial bool IsChangeFilterExpanded { get; set; }
+
+    // Cabeçalho do bloco de filtros (útil recolhido): os filtros em uso numa linha.
+    public string ChangeFilterSummary
+    {
+        get
+        {
+            List<string> parts =
+            [
+                PeriodOptions[Math.Clamp(SelectedPeriodIndex, 0, PeriodOptions.Count - 1)],
+                SelectedSchema is null or AllSchemas ? "Todos os schemas" : $"Schema {SelectedSchema}",
+                OriginOptions[Math.Clamp(SelectedOriginIndex, 0, OriginOptions.Count - 1)]
+            ];
+            if (Cutoff is { } cutoff)
+            {
+                parts.Add($"Depois de {DisplayFormat.Date(cutoff)}");
+            }
+
+            if (ChangeFilterText?.Trim() is { Length: > 0 } text)
+            {
+                parts.Add($"\"{text}\"");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
 
     [ObservableProperty]
     public partial string ChangeCountText { get; private set; }
@@ -201,8 +244,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     [ObservableProperty]
     public partial string ChangeDetailTitle { get; private set; }
 
-    [ObservableProperty]
-    public partial IReadOnlyList<DiffLineItem> ChangeDiff { get; private set; }
+    public FileDiffViewModel ChangeDiff { get; }
 
     // Artefatos
     [ObservableProperty]
@@ -240,14 +282,13 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     public partial string? SelectedArtifactFile { get; set; }
 
     [ObservableProperty]
-    public partial string ArtifactFileContent { get; private set; }
+    public partial CodeDocument? ArtifactDocument { get; private set; }
 
     public ItemList<HistoryEntryItem> ArtifactHistory { get; } = new();
 
     public ItemList<CommitItem> ArtifactCommits { get; } = new();
 
-    [ObservableProperty]
-    public partial IReadOnlyList<DiffLineItem> ArtifactDiff { get; private set; }
+    public FileDiffViewModel ArtifactDiff { get; }
 
     protected override async Task OnActivatedAsync()
     {
@@ -371,6 +412,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             return;
         }
 
+        _contentSearchText = text;
         ContentMatches.Reset(result.Matches.Select(m => new ContentMatchItem(m)));
         var artifacts = result.Matches.Select(m => m.Artifact.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         ArtifactCountText = $"{result.Matches.Count} ocorrência(s) em {artifacts} artefato(s)" +
@@ -527,7 +569,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
         ExtractionCards = BuildCards(data);
         ExtractionCommits.Reset(data.CommitsByArtifact.GetValueOrDefault(SeniorExportReportWriter.SummaryFileName) ?? []);
-        ExtractionDiff = [];
+        ExtractionDiff.Clear();
         ApplyChangeFilter();
 
         ContentMatches.Clear();
@@ -867,12 +909,12 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         ApplyChangeFilter();
     }
 
-    private Task ShowChangeAsync(ChangeItem? change) => _changeDetail.RunAsync(async ct =>
+    private void ShowChange(ChangeItem? change)
     {
-        ChangeDiff = [];
         if (change is null || _data is null)
         {
             ChangeDetailTitle = NoChangeSelectedText;
+            ChangeDiff.Clear();
             return;
         }
 
@@ -881,73 +923,55 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
         if (change is { History: { } history, Entry: { } entry })
         {
-            ChangeDiff = ToItems(EntryLines(history, entry));
+            ChangeDiff.ShowText("historico.yaml", EntryText(history, entry));
         }
         else if (change.IsBulk)
         {
-            ChangeDiff = ToItems([
-                new DiffLine(DiffLineKind.Info, $"{change.Files.Count} arquivo(s) neste commit; a diferença não é mostrada para não pesar. " +
-                                                "Abra o artefato para ver a diferença dele."),
-                .. change.Files.Select(f => new DiffLine(DiffLineKind.Context, $"{SeniorAuditTexts.StatusText(f.Status),-9} {f.Path}"))
-            ]);
+            ChangeDiff.ShowText("", $"{change.Files.Count} arquivo(s) neste commit; a diferença não é mostrada para não pesar. " +
+                                    "Abra o artefato para ver a diferença dele.\n\n" +
+                                    string.Join("\n", change.Files.Select(f => $"{SeniorAuditTexts.StatusText(f.Status),-9} {f.Path}")));
         }
         else
         {
-            ChangeDiff = ToItems(await GetDiffAsync(change.Commit, change.Files, ct));
-        }
-    }, ShowError);
-
-    // Registro do historico.yaml: identificação do artefato e todos os campos da linha.
-    private static IEnumerable<DiffLine> EntryLines(SeniorHistory history, SeniorHistoryEntry entry)
-    {
-        yield return new DiffLine(DiffLineKind.File, history.RelativeFile);
-        yield return new DiffLine(DiffLineKind.Info, "Gravação registrada pelo próprio Senior (não é uma diferença de conteúdo vista pelo Git)");
-        foreach (var (key, value) in history.Header.Concat(entry.Fields))
-        {
-            yield return new DiffLine(DiffLineKind.Context, $"{key}: {value}");
+            ShowDiff(ChangeDiff, change.Commit, change.Files);
         }
     }
 
-    private async Task<IReadOnlyList<DiffLineItem>> GetDiffItemsAsync(CommitItem? item, CancellationToken ct) =>
-        item is null ? [] : ToItems(await GetDiffAsync(item.Commit, item.Files, ct));
+    // Registro do historico.yaml: identificação do artefato e todos os campos da linha.
+    private static string EntryText(SeniorHistory history, SeniorHistoryEntry entry)
+    {
+        var lines = new List<string>
+        {
+            $"# {history.RelativeFile}",
+            "# Gravação registrada pelo próprio Senior (não é uma diferença de conteúdo vista pelo Git)"
+        };
+        lines.AddRange(history.Header.Concat(entry.Fields).Select(f => $"{f.Key}: {f.Value}"));
+        return string.Join("\n", lines);
+    }
 
-    private async Task<IReadOnlyList<DiffLine>> GetDiffAsync(GitCommit? commit, IReadOnlyList<GitFileChange> files,
-        CancellationToken ct)
+    private void ShowCommitDiff(FileDiffViewModel target, CommitItem? item)
+    {
+        if (item is null)
+        {
+            target.Clear();
+        }
+        else
+        {
+            ShowDiff(target, item.Commit, item.Files);
+        }
+    }
+
+    private void ShowDiff(FileDiffViewModel target, GitCommit? commit, IReadOnlyList<GitFileChange> files)
     {
         if (_data is not { Repository: { } repository } data)
         {
-            throw new GitException(_data?.GitError ?? "A pasta não é um repositório Git.");
+            target.Clear();
+            ShowError(_data?.GitError ?? "A pasta não é um repositório Git.");
+            return;
         }
 
-        return await Task.Run(async () =>
-        {
-            if (commit is not null)
-            {
-                var specs = files.Select(f => GitClient.LiteralPathSpec(f.Path)).ToList();
-                return UnifiedDiff.Parse(await _git.GetCommitDiffAsync(repository, commit.Sha, specs, ct));
-            }
-
-            var lines = new List<DiffLine>();
-            var tracked = files.Where(f => !f.IsUntracked).Select(f => GitClient.LiteralPathSpec(f.Path)).ToList();
-            if (tracked.Count > 0)
-            {
-                lines.AddRange(UnifiedDiff.Parse(await _git.GetPendingDiffAsync(repository, tracked, ct)));
-            }
-
-            foreach (var file in files.Where(f => f.IsUntracked))
-            {
-                var path = Path.Combine(data.Folder, file.Path);
-                var content = new FileInfo(path).Length > MaxFileLength
-                    ? "(arquivo grande demais para exibir)"
-                    : await File.ReadAllTextAsync(path, ct);
-                lines.AddRange(UnifiedDiff.FromNewFile(file.Path, content));
-            }
-
-            return (IReadOnlyList<DiffLine>)lines;
-        }, ct);
+        target.Show(repository, data.Folder, commit, files);
     }
-
-    private static List<DiffLineItem> ToItems(IEnumerable<DiffLine> lines) => lines.Select(l => new DiffLineItem(l)).ToList();
 
     private void RebuildTree()
     {
@@ -1087,8 +1111,8 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         SelectedArtifactFile = null;
         SelectedArtifact = artifact;
         ArtifactFiles.Clear();
-        ArtifactFileContent = "";
-        ArtifactDiff = [];
+        ArtifactDocument = null;
+        ArtifactDiff.Clear();
         if (artifact is null || _data is null)
         {
             ArtifactTitle = "Nenhum artefato selecionado";
@@ -1123,7 +1147,10 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     private Task LoadArtifactFileAsync(string? fileName) => _artifactFile.RunAsync(async ct =>
     {
-        ArtifactFileContent = "";
+        // Linha e texto a destacar, quando o arquivo foi aberto por um resultado da pesquisa no conteúdo.
+        var target = _artifactFileTarget is { } pending && pending.FileName == fileName ? pending : default((string FileName, int Line, string Highlight)?);
+        _artifactFileTarget = null;
+        ArtifactDocument = null;
         if (fileName is null || SelectedArtifact is not { } artifact || _data is null ||
             artifact.Files.FirstOrDefault(f => Path.GetFileName(f) == fileName) is not { } file)
         {
@@ -1131,14 +1158,16 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         }
 
         var path = Path.Combine(_data.Folder, file);
-        var content = await Task.Run(async () =>
+        var length = await Task.Run(() => new FileInfo(path).Length, ct);
+        if (length > MaxFileLength)
         {
-            var length = new FileInfo(path).Length;
-            return length > MaxFileLength
-                ? $"Arquivo com {DisplayFormat.Bytes(length)}, grande demais para exibir aqui. Use \"Abrir pasta do artefato\"."
-                : await File.ReadAllTextAsync(path, ct);
-        }, ct);
-        ArtifactFileContent = content.ReplaceLineEndings("\r\n");
+            ArtifactDocument = new CodeDocument("",
+                $"Arquivo com {DisplayFormat.Bytes(length)}, grande demais para exibir aqui. Use \"Abrir pasta do artefato\".");
+            return;
+        }
+
+        var content = await Task.Run(() => File.ReadAllTextAsync(path, ct), ct);
+        ArtifactDocument = new CodeDocument(fileName, content.ReplaceLineEndings("\n"), Line: target?.Line, Highlight: target?.Highlight);
     }, ShowError);
 
     private void OpenInExplorer(string folder)
