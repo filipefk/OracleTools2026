@@ -7,8 +7,8 @@ namespace OracleTools2026.Data.Senior;
 // O mesmo SRVNAM pode existir em vários provedores (PRVID), e a pasta da exportação é pelo nome. Aqui os
 // registros de mesmo nome (e mesma categoria, publicado ou consumido) viram itens com pastas únicas:
 // - registros com conteúdo idêntico (atributos, portas e parâmetros) viram um item só, com os PRVIDs juntos;
-// - o principal fica com o nome puro: o que tem regra, depois o com mais portas publicadas, depois o de
-//   menor PRVID; os demais ganham o sufixo "(provedor N)".
+// - o principal fica com o nome puro: o que tem regra, depois a versão repetida em mais provedores, depois
+//   a com mais portas publicadas, depois a de menor PRVID; os demais ganham o sufixo "(provedor N)".
 // Registros com regra nunca são unidos: o fonte só é lido na exportação, e a lista da tela precisa gerar os
 // mesmos nomes. A ordem não depende da ordem das linhas do banco.
 internal static class SeniorServiceGrouper
@@ -29,6 +29,7 @@ internal static class SeniorServiceGrouper
                 .GroupBy(ContentKey, StringComparer.Ordinal)
                 .Select(g => g.ToList())
                 .OrderByDescending(g => g[0].HasRules)
+                .ThenByDescending(g => g.Count)
                 .ThenByDescending(g => g[0].PublishedPorts)
                 .ThenBy(g => g[0].ProviderId)
                 .ThenBy(g => g[0].ServiceId)
@@ -55,7 +56,7 @@ internal static class SeniorServiceGrouper
                     first.IsConsumed,
                     group.Select(r => r.ProviderId).ToList(),
                     first.Attributes,
-                    first.Ports.Select(p => p with { ServiceName = name }).ToList(),
+                    first.Ports.Select(p => p with { ServiceFolder = name }).ToList(),
                     group.Max(r => r.LastChange)));
             }
         }

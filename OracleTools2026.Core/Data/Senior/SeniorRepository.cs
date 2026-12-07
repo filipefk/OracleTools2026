@@ -223,7 +223,9 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                     publishedPorts++;
                 }
 
+                // A pasta definitiva só é conhecida depois de juntar os registros de mesmo nome.
                 ports.Add(new SeniorPort(
+                    serviceName,
                     serviceName,
                     portName,
                     SeniorColumns.ToAttributes(portRow, SeniorColumns.Port, "PRVID", "SRVID", "PRTID", "PRTNAM", "PRMDEF", "PRMSEQ"),
