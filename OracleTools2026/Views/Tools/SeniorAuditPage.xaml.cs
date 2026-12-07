@@ -1,7 +1,6 @@
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using OracleTools2026.Presentation;
@@ -16,9 +15,6 @@ namespace OracleTools2026.Views.Tools;
 
 public sealed partial class SeniorAuditPage : ToolPage
 {
-    // O RowContextFlyoutOpening das alterações aconteceu neste clique direito (ver ChangesTable_RightTapped).
-    private bool _changesMenuRequested;
-
     public SeniorAuditPage()
     {
         ViewModel = App.GetService<SeniorAuditViewModel>();
@@ -31,7 +27,6 @@ public sealed partial class SeniorAuditPage : ToolPage
         TableViewHelper.Attach(ArtifactCommitsTable, ViewModel.ArtifactCommits);
 
         ChangesTable.RowContextFlyoutOpening += ChangesTable_RowContextFlyoutOpening;
-        ChangesTable.AddHandler(RightTappedEvent, new RightTappedEventHandler(ChangesTable_RightTapped), handledEventsToo: true);
         ExtractionCommitsTable.RowContextFlyoutOpening += (_, e) => ShowCopyMenu(ExtractionCommitsTable, e, ViewModel.ExtractionCommits.HasSelection);
         ContentTable.RowContextFlyoutOpening += (_, e) => ShowCopyMenu(ContentTable, e, ViewModel.ContentMatches.HasSelection);
         ArtifactHistoryTable.RowContextFlyoutOpening += (_, e) => ShowCopyMenu(ArtifactHistoryTable, e, ViewModel.ArtifactHistory.HasSelection);
@@ -214,7 +209,6 @@ public sealed partial class SeniorAuditPage : ToolPage
 
     private void ChangesTable_RowContextFlyoutOpening(object? sender, TableViewRowContextFlyoutEventArgs e)
     {
-        _changesMenuRequested = true;
         if (e.Flyout is MenuFlyout menu)
         {
             FillChangesMenu(menu, e.Item);
@@ -231,47 +225,6 @@ public sealed partial class SeniorAuditPage : ToolPage
         }
 
         menu.AddCopyItems(ChangesTable, item, ViewModel.Changes.HasSelection);
-    }
-
-    // Quando o clique direito troca a seleção, a tabela reaplica os estilos condicionais das células e às vezes
-    // perde o pedido do menu de contexto (a linha muda, mas o menu não abre). Se o RowContextFlyoutOpening não
-    // aconteceu, o menu é aberto aqui, na posição do clique, para a linha que estava sob o mouse.
-    private void ChangesTable_RightTapped(object sender, RightTappedRoutedEventArgs e)
-    {
-        _changesMenuRequested = false;
-        var position = e.GetPosition(ChangesTable);
-        var item = (FindRowAt(ChangesTable, position) ?? FindAncestor<TableViewRow>(e.OriginalSource as DependencyObject))?.Content;
-        if (item is not ChangeItem)
-        {
-            return;
-        }
-
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (_changesMenuRequested || ChangesTable.RowContextFlyout is not MenuFlyout menu || menu.IsOpen)
-            {
-                return;
-            }
-
-            FillChangesMenu(menu, item);
-            menu.ShowAt(ChangesTable, new FlyoutShowOptions { Position = position });
-        });
-    }
-
-    private static TableViewRow? FindRowAt(UIElement table, Windows.Foundation.Point position)
-    {
-        var point = table.TransformToVisual(null).TransformPoint(position);
-        return VisualTreeHelper.FindElementsInHostCoordinates(point, table).OfType<TableViewRow>().FirstOrDefault();
-    }
-
-    private static T? FindAncestor<T>(DependencyObject? element) where T : DependencyObject
-    {
-        while (element is not null and not T)
-        {
-            element = VisualTreeHelper.GetParent(element);
-        }
-
-        return element as T;
     }
 
     private static void ShowCopyMenu(TableView table, TableViewRowContextFlyoutEventArgs e, bool hasSelection)

@@ -114,16 +114,16 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
 
-            <tv:TableView x:Name="ObjectsTable" Grid.Row="1"
-                          Style="{StaticResource ToolTableViewStyle}"
-                          ItemsSource="{x:Bind ViewModel.Objects.Items}">
-                <tv:TableView.RowContextFlyout>
+            <controls:ToolTableView x:Name="ObjectsTable" Grid.Row="1"
+                                    Style="{StaticResource ToolTableViewStyle}"
+                                    ItemsSource="{x:Bind ViewModel.Objects.Items}">
+                <controls:ToolTableView.RowContextFlyout>
                     <MenuFlyout />
-                </tv:TableView.RowContextFlyout>
-                <tv:TableView.ConditionalCellStyles>
+                </controls:ToolTableView.RowContextFlyout>
+                <controls:ToolTableView.ConditionalCellStyles>
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsInvalid}" Style="{StaticResource CriticalCellStyle}" />
-                </tv:TableView.ConditionalCellStyles>
-                <tv:TableView.Columns>
+                </controls:ToolTableView.ConditionalCellStyles>
+                <controls:ToolTableView.Columns>
                     <tv:TableViewTemplateColumn Header="" Width="48" CanSort="False" CanFilter="False" CanResize="False">
                         <tv:TableViewTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DatabaseObjectItem">
@@ -138,8 +138,8 @@
                     <tv:TableViewTextColumn Header="Data alteração" Binding="{Binding LastDdlAtText}" SortMemberPath="LastDdlAt" />
                     <tv:TableViewTextColumn Header="Status" Binding="{Binding Status}" />
                     <tv:TableViewTextColumn Header="Mensagem" Binding="{Binding ErrorText}" />
-                </tv:TableView.Columns>
-            </tv:TableView>
+                </controls:ToolTableView.Columns>
+            </controls:ToolTableView>
 
             <TextBlock Grid.Column="1" Text="Lista de objetos (OWNER.NOME, um por linha)" Margin="0,0,0,6" VerticalAlignment="Bottom" />
             <TextBox Grid.Column="1" Grid.Row="1" Style="{StaticResource MonospaceTextBoxStyle}" CharacterCasing="Upper"

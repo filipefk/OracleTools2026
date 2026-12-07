@@ -53,26 +53,26 @@
                  Severity="{x:Bind ui:BindingHelpers.Severity(ViewModel.NoticeKind), Mode=OneWay}"
                  Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
 
-        <tv:TableView x:Name="LinksTable" Grid.Row="2" Margin="24,0,24,12"
-                      Style="{StaticResource ToolTableViewStyle}"
-                      ItemsSource="{x:Bind ViewModel.Links.Items}">
-            <tv:TableView.RowContextFlyout>
+        <controls:ToolTableView x:Name="LinksTable" Grid.Row="2" Margin="24,0,24,12"
+                                Style="{StaticResource ToolTableViewStyle}"
+                                ItemsSource="{x:Bind ViewModel.Links.Items}">
+            <controls:ToolTableView.RowContextFlyout>
                 <MenuFlyout />
-            </tv:TableView.RowContextFlyout>
-            <tv:TableView.ConditionalCellStyles>
+            </controls:ToolTableView.RowContextFlyout>
+            <controls:ToolTableView.ConditionalCellStyles>
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsPending}" Style="{StaticResource MutedCellStyle}" />
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsOk}" Style="{StaticResource SuccessCellStyle}" />
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsError}" Style="{StaticResource CriticalCellStyle}" />
-            </tv:TableView.ConditionalCellStyles>
-            <tv:TableView.Columns>
+            </controls:ToolTableView.ConditionalCellStyles>
+            <controls:ToolTableView.Columns>
                 <tv:TableViewTextColumn Header="CREATED" Binding="{Binding CreatedAtText}" SortMemberPath="CreatedAt" />
                 <tv:TableViewTextColumn Header="OWNER" Binding="{Binding Owner}" />
                 <tv:TableViewTextColumn Header="DB_LINK" Binding="{Binding Name}" />
                 <tv:TableViewTextColumn Header="TESTE" Binding="{Binding TestText}" />
                 <tv:TableViewTextColumn Header="USERNAME" Binding="{Binding UserName}" />
                 <tv:TableViewTextColumn Header="HOST" Binding="{Binding Host}" />
-            </tv:TableView.Columns>
-        </tv:TableView>
+            </controls:ToolTableView.Columns>
+        </controls:ToolTableView>
 
         <controls:ToolStatusBar Grid.Row="3" ViewModel="{x:Bind ViewModel}" ExtraText="{x:Bind ViewModel.CountText, Mode=OneWay}" />
     </Grid>

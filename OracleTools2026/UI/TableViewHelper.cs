@@ -1,8 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
+using OracleTools2026.Controls;
 using OracleTools2026.Formatting;
 using OracleTools2026.Presentation;
 using OracleTools2026.ViewModels;
@@ -16,9 +15,7 @@ public static class TableViewHelper
 {
     // Mantém ItemList.Selected em sincronia com a seleção da tabela e faz Ctrl+C copiar as linhas
     // selecionadas com o cabeçalho (como no original).
-    private static readonly ConditionalWeakTable<TableView, ClickedCell> ClickedCells = new();
-
-    public static void Attach<T>(TableView table, ItemList<T> list) where T : class
+    public static void Attach<T>(ToolTableView table, ItemList<T> list) where T : class
     {
         table.SelectionChanged += (_, _) => list.Selected = table.SelectedItems.OfType<T>().ToList();
         table.CopyToClipboard += (_, e) =>
@@ -26,7 +23,6 @@ public static class TableViewHelper
             e.Handled = true;
             CopyRows(table, table.SelectedItems.Cast<object>());
         };
-        TrackClickedCell(table);
         KeepCellWidthsInSync(table);
     }
 
@@ -78,31 +74,13 @@ public static class TableViewHelper
     private static bool IsDataColumn(TableViewColumn column) =>
         column is TableViewBoundColumn and not TableViewCheckBoxColumn && column.Visibility == Visibility.Visible;
 
-    // O evento RowContextFlyoutOpening não informa a célula; ela é guardada no clique com o botão direito.
-    private static void TrackClickedCell(TableView table)
-    {
-        var clicked = ClickedCells.GetOrCreateValue(table);
-        table.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
-        {
-            if (!e.GetCurrentPoint(table).Properties.IsRightButtonPressed)
-            {
-                return;
-            }
-
-            var cell = FindAncestor<TableViewCell>(e.OriginalSource as DependencyObject);
-            clicked.Column = cell?.Column;
-            clicked.Item = cell?.Row?.Content;
-        }), handledEventsToo: true);
-    }
-
+    // O evento RowContextFlyoutOpening não informa a célula; o ToolTableView guarda a do clique direito.
     private static TableViewColumn? GetClickedColumn(TableView table, object item)
     {
         TableViewColumn? column = null;
-        if (ClickedCells.TryGetValue(table, out var clicked) && ReferenceEquals(clicked.Item, item))
+        if (table is ToolTableView { ContextItem: { } contextItem } tool && ReferenceEquals(contextItem, item))
         {
-            column = clicked.Column;
-            clicked.Column = null;
-            clicked.Item = null;
+            column = tool.ContextColumn;
         }
         // Menu aberto pelo teclado (Shift+F10): usa a célula atual.
         else if (table.CurrentCellSlot is { } slot && slot.Column >= 0 && slot.Column < table.Columns.Count
@@ -112,23 +90,6 @@ public static class TableViewHelper
         }
 
         return column is not null && IsDataColumn(column) ? column : null;
-    }
-
-    private static T? FindAncestor<T>(DependencyObject? element) where T : DependencyObject
-    {
-        while (element is not null and not T)
-        {
-            element = VisualTreeHelper.GetParent(element);
-        }
-
-        return element as T;
-    }
-
-    private sealed class ClickedCell
-    {
-        public TableViewColumn? Column { get; set; }
-
-        public object? Item { get; set; }
     }
 
     // No WinUI.TableView 1.5.1, ao redimensionar a coluna pelo cabeçalho, as células das linhas já

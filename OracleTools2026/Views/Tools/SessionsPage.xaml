@@ -73,19 +73,19 @@
             </StackPanel>
         </Grid>
 
-        <tv:TableView x:Name="SessionsTable" Grid.Row="3" Margin="24,0,24,12" KeyboardAcceleratorPlacementMode="Hidden"
-                      Style="{StaticResource ToolTableViewStyle}"
-                      ItemsSource="{x:Bind ViewModel.Sessions.Items}">
-            <tv:TableView.KeyboardAccelerators>
+        <controls:ToolTableView x:Name="SessionsTable" Grid.Row="3" Margin="24,0,24,12" KeyboardAcceleratorPlacementMode="Hidden"
+                                Style="{StaticResource ToolTableViewStyle}"
+                                ItemsSource="{x:Bind ViewModel.Sessions.Items}">
+            <controls:ToolTableView.KeyboardAccelerators>
                 <KeyboardAccelerator Key="Delete" Invoked="DeleteAccelerator_Invoked" />
-            </tv:TableView.KeyboardAccelerators>
-            <tv:TableView.RowContextFlyout>
+            </controls:ToolTableView.KeyboardAccelerators>
+            <controls:ToolTableView.RowContextFlyout>
                 <MenuFlyout />
-            </tv:TableView.RowContextFlyout>
-            <tv:TableView.ConditionalCellStyles>
+            </controls:ToolTableView.RowContextFlyout>
+            <controls:ToolTableView.ConditionalCellStyles>
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsDifferentPerson}" Style="{StaticResource HighlightedCellStyle}" />
-            </tv:TableView.ConditionalCellStyles>
-            <tv:TableView.Columns>
+            </controls:ToolTableView.ConditionalCellStyles>
+            <controls:ToolTableView.Columns>
                 <tv:TableViewTemplateColumn Header="" Width="48" CanSort="False" CanFilter="False" CanResize="False">
                     <tv:TableViewTemplateColumn.CellTemplate>
                         <DataTemplate x:DataType="vm:SessionItem">
@@ -107,8 +107,8 @@
                 <tv:TableViewTextColumn Header="MODULE" Binding="{Binding Module}" />
                 <tv:TableViewTextColumn Header="LOGON_TIME" Binding="{Binding LogonTimeText}" SortMemberPath="LogonTime" />
                 <tv:TableViewTextColumn Header="STATE" Binding="{Binding State}" />
-            </tv:TableView.Columns>
-        </tv:TableView>
+            </controls:ToolTableView.Columns>
+        </controls:ToolTableView>
 
         <controls:ToolStatusBar Grid.Row="4" ViewModel="{x:Bind ViewModel}" />
     </Grid>

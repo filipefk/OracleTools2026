@@ -105,16 +105,16 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
 
-            <tv:TableView x:Name="UsersTable" Grid.Row="1"
-                          Style="{StaticResource ToolTableViewStyle}"
-                          ItemsSource="{x:Bind ViewModel.Users.Items}">
-                <tv:TableView.RowContextFlyout>
+            <controls:ToolTableView x:Name="UsersTable" Grid.Row="1"
+                                    Style="{StaticResource ToolTableViewStyle}"
+                                    ItemsSource="{x:Bind ViewModel.Users.Items}">
+                <controls:ToolTableView.RowContextFlyout>
                     <MenuFlyout />
-                </tv:TableView.RowContextFlyout>
-                <tv:TableView.ConditionalCellStyles>
+                </controls:ToolTableView.RowContextFlyout>
+                <controls:ToolTableView.ConditionalCellStyles>
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsLocked}" Style="{StaticResource MutedCellStyle}" />
-                </tv:TableView.ConditionalCellStyles>
-                <tv:TableView.Columns>
+                </controls:ToolTableView.ConditionalCellStyles>
+                <controls:ToolTableView.Columns>
                     <tv:TableViewTemplateColumn Header="" Width="48" CanSort="False" CanFilter="False" CanResize="False">
                         <tv:TableViewTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DatabaseUserItem">
@@ -129,8 +129,8 @@
                     <tv:TableViewTextColumn Header="Data de lock" Binding="{Binding LockDateText}" SortMemberPath="LockDate" />
                     <tv:TableViewTextColumn Header="Data de expiração" Binding="{Binding ExpiryDateText}" SortMemberPath="ExpiryDate" />
                     <tv:TableViewTextColumn Header="Último login" Binding="{Binding LastLoginText}" SortMemberPath="LastLogin" />
-                </tv:TableView.Columns>
-            </tv:TableView>
+                </controls:ToolTableView.Columns>
+            </controls:ToolTableView>
 
             <TextBlock Grid.Column="1" Text="Lista de usuários (um por linha)" Margin="0,0,0,6" VerticalAlignment="Bottom" />
             <TextBox Grid.Column="1" Grid.Row="1" Style="{StaticResource MonospaceTextBoxStyle}" CharacterCasing="Upper"

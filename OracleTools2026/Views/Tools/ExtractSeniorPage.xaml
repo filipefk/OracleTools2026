@@ -146,18 +146,18 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
-            <tv:TableView x:Name="ItemsTable" Grid.Row="1"
-                          Style="{StaticResource ToolTableViewStyle}"
-                          ItemsSource="{x:Bind ViewModel.Items.Items}">
-                <tv:TableView.RowContextFlyout>
+            <controls:ToolTableView x:Name="ItemsTable" Grid.Row="1"
+                                    Style="{StaticResource ToolTableViewStyle}"
+                                    ItemsSource="{x:Bind ViewModel.Items.Items}">
+                <controls:ToolTableView.RowContextFlyout>
                     <MenuFlyout />
-                </tv:TableView.RowContextFlyout>
-                <tv:TableView.ConditionalCellStyles>
+                </controls:ToolTableView.RowContextFlyout>
+                <controls:ToolTableView.ConditionalCellStyles>
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsError}" Style="{StaticResource CriticalCellStyle}" />
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsWritten}" Style="{StaticResource SuccessCellStyle}" />
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsMuted}" Style="{StaticResource MutedCellStyle}" />
-                </tv:TableView.ConditionalCellStyles>
-                <tv:TableView.Columns>
+                </controls:ToolTableView.ConditionalCellStyles>
+                <controls:ToolTableView.Columns>
                     <tv:TableViewTemplateColumn Header="" Width="48" CanSort="False" CanFilter="False" CanResize="False">
                         <tv:TableViewTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:SeniorItem">
@@ -171,8 +171,8 @@
                     <tv:TableViewTextColumn Header="Última alteração" Binding="{Binding LastChangeText}" SortMemberPath="LastChange" />
                     <tv:TableViewTextColumn Header="Situação" Binding="{Binding StatusText}" SortMemberPath="Status" />
                     <tv:TableViewTextColumn Header="Mensagem" Binding="{Binding Message}" />
-                </tv:TableView.Columns>
-            </tv:TableView>
+                </controls:ToolTableView.Columns>
+            </controls:ToolTableView>
         </Grid>
 
         <controls:ToolStatusBar Grid.Row="4" ViewModel="{x:Bind ViewModel}" />

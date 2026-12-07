@@ -64,18 +64,18 @@
             </StackPanel>
         </StackPanel>
 
-        <tv:TableView x:Name="JobsTable" Grid.Row="3" Margin="24,0,24,12"
-                      Style="{StaticResource ToolTableViewStyle}"
-                      ItemsSource="{x:Bind ViewModel.Jobs.Items}">
-            <tv:TableView.RowContextFlyout>
+        <controls:ToolTableView x:Name="JobsTable" Grid.Row="3" Margin="24,0,24,12"
+                                Style="{StaticResource ToolTableViewStyle}"
+                                ItemsSource="{x:Bind ViewModel.Jobs.Items}">
+            <controls:ToolTableView.RowContextFlyout>
                 <MenuFlyout />
-            </tv:TableView.RowContextFlyout>
-            <tv:TableView.ConditionalCellStyles>
+            </controls:ToolTableView.RowContextFlyout>
+            <controls:ToolTableView.ConditionalCellStyles>
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsDisabled}" Style="{StaticResource MutedCellStyle}" />
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsOverdue}" Style="{StaticResource CriticalCellStyle}" />
                 <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsLongRunning}" Style="{StaticResource CautionCellStyle}" />
-            </tv:TableView.ConditionalCellStyles>
-            <tv:TableView.Columns>
+            </controls:ToolTableView.ConditionalCellStyles>
+            <controls:ToolTableView.Columns>
                 <tv:TableViewTextColumn Header="CRIACAO" Binding="{Binding CreatedAtText}" SortMemberPath="CreatedAt" />
                 <tv:TableViewTextColumn Header="ULTIMA_ALTERACAO" Binding="{Binding LastDdlAtText}" SortMemberPath="LastDdlAt" />
                 <tv:TableViewTextColumn Header="OWNER" Binding="{Binding Owner}" />
@@ -97,8 +97,8 @@
                 <tv:TableViewTextColumn Header="COMMENTS" Binding="{Binding Comments}" />
                 <tv:TableViewTextColumn Header="STATE" Binding="{Binding State}" />
                 <tv:TableViewTextColumn Header="SITUACAO" Binding="{Binding HealthText}" />
-            </tv:TableView.Columns>
-        </tv:TableView>
+            </controls:ToolTableView.Columns>
+        </controls:ToolTableView>
 
         <controls:ToolStatusBar Grid.Row="4" ViewModel="{x:Bind ViewModel}" ExtraText="{x:Bind ViewModel.CountText, Mode=OneWay}" />
     </Grid>

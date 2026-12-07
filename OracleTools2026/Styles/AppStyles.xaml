@@ -4,6 +4,39 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tv="using:WinUI.TableView">
 
+    <!-- Seleção mais visível que a padrão no menu lateral, nas listas e nas árvores (nas listas, aplicada pelo ToolTableView):
+         accent com transparência, como na árvore do MarkdownEditor. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SelectionAccentBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.22" />
+            <SolidColorBrush x:Key="SelectionAccentPointerOverBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.30" />
+            <SolidColorBrush x:Key="SelectionAccentPressedBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.16" />
+            <SolidColorBrush x:Key="SelectionAccentDisabledBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.12" />
+
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="SelectionAccentBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionAccentPointerOverBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="SelectionAccentPressedBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="SelectionAccentBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionAccentPointerOverBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="SelectionAccentPressedBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedDisabled" ResourceKey="SelectionAccentDisabledBrush" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SelectionAccentBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.28" />
+            <SolidColorBrush x:Key="SelectionAccentPointerOverBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.36" />
+            <SolidColorBrush x:Key="SelectionAccentPressedBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.20" />
+            <SolidColorBrush x:Key="SelectionAccentDisabledBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.14" />
+
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="SelectionAccentBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionAccentPointerOverBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="SelectionAccentPressedBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelected" ResourceKey="SelectionAccentBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPointerOver" ResourceKey="SelectionAccentPointerOverBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedPressed" ResourceKey="SelectionAccentPressedBrush" />
+            <StaticResource x:Key="TreeViewItemBackgroundSelectedDisabled" ResourceKey="SelectionAccentDisabledBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
     <FontFamily x:Key="MonospaceFontFamily">Cascadia Mono, Consolas</FontFamily>
 
     <!-- Cores das linhas das listas (funcionam nos temas claro e escuro). -->
@@ -33,7 +66,7 @@
         <Setter Property="CanResizeColumns" Value="True" />
         <Setter Property="CornerButtonMode" Value="SelectAll" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
-        <Setter Property="ForceRowOrCellSelectionOnContextRequested" Value="True" />
+        <Setter Property="ShowDragRectangle" Value="False" />
         <Setter Property="MaxColumnWidth" Value="450" />
         <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />

@@ -99,13 +99,13 @@
             </Grid>
         </Border>
 
-        <tv:TableView x:Name="LocksTable" Grid.Row="3" Margin="24,0,24,12"
-                      Style="{StaticResource ToolTableViewStyle}"
-                      ItemsSource="{x:Bind ViewModel.Rows.Items}">
-            <tv:TableView.RowContextFlyout>
+        <controls:ToolTableView x:Name="LocksTable" Grid.Row="3" Margin="24,0,24,12"
+                                Style="{StaticResource ToolTableViewStyle}"
+                                ItemsSource="{x:Bind ViewModel.Rows.Items}">
+            <controls:ToolTableView.RowContextFlyout>
                 <MenuFlyout />
-            </tv:TableView.RowContextFlyout>
-        </tv:TableView>
+            </controls:ToolTableView.RowContextFlyout>
+        </controls:ToolTableView>
 
         <controls:ToolStatusBar Grid.Row="4" ViewModel="{x:Bind ViewModel}" />
     </Grid>

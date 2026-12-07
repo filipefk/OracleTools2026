@@ -325,22 +325,22 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="Histórico das extrações (commits do relatorio-extracao.txt)" Style="{StaticResource BodyStrongTextBlockStyle}"
                            Margin="0,0,0,6" />
-                <tv:TableView x:Name="ExtractionCommitsTable" Grid.Row="1"
-                              Style="{StaticResource ToolTableViewStyle}" SelectionMode="Single"
-                              ItemsSource="{x:Bind ViewModel.ExtractionCommits.Items}">
-                    <tv:TableView.RowContextFlyout>
+                <controls:ToolTableView x:Name="ExtractionCommitsTable" Grid.Row="1"
+                                        Style="{StaticResource ToolTableViewStyle}" SelectionMode="Single"
+                                        ItemsSource="{x:Bind ViewModel.ExtractionCommits.Items}">
+                    <controls:ToolTableView.RowContextFlyout>
                         <MenuFlyout />
-                    </tv:TableView.RowContextFlyout>
-                    <tv:TableView.ConditionalCellStyles>
+                    </controls:ToolTableView.RowContextFlyout>
+                    <controls:ToolTableView.ConditionalCellStyles>
                         <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsPendingCommit}" Style="{StaticResource CautionCellStyle}" />
-                    </tv:TableView.ConditionalCellStyles>
-                    <tv:TableView.Columns>
+                    </controls:ToolTableView.ConditionalCellStyles>
+                    <controls:ToolTableView.Columns>
                         <tv:TableViewTextColumn Header="Data" Binding="{Binding DateText}" SortMemberPath="Date" />
                         <tv:TableViewTextColumn Header="Autor" Binding="{Binding Author}" />
                         <tv:TableViewTextColumn Header="Mensagem" Binding="{Binding Subject}" />
                         <tv:TableViewTextColumn Header="Commit" Binding="{Binding ShortSha}" />
-                    </tv:TableView.Columns>
-                </tv:TableView>
+                    </controls:ToolTableView.Columns>
+                </controls:ToolTableView>
                 <toolkit:GridSplitter Grid.Row="2" Style="{StaticResource RowSplitterStyle}" />
                 <Grid Grid.Row="3" RowSpacing="6">
                     <Grid.RowDefinitions>
@@ -414,19 +414,19 @@
             <TextBlock Grid.Row="1" Text="{x:Bind ViewModel.ChangeCountText, Mode=OneWay}"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
 
-            <tv:TableView x:Name="ChangesTable" Grid.Row="2"
-                          Style="{StaticResource ToolTableViewStyle}"
-                          ItemsSource="{x:Bind ViewModel.Changes.Items}"
-                          DoubleTapped="ChangesTable_DoubleTapped">
-                <tv:TableView.RowContextFlyout>
+            <controls:ToolTableView x:Name="ChangesTable" Grid.Row="2"
+                                    Style="{StaticResource ToolTableViewStyle}"
+                                    ItemsSource="{x:Bind ViewModel.Changes.Items}"
+                                    DoubleTapped="ChangesTable_DoubleTapped">
+                <controls:ToolTableView.RowContextFlyout>
                     <MenuFlyout />
-                </tv:TableView.RowContextFlyout>
-                <tv:TableView.ConditionalCellStyles>
+                </controls:ToolTableView.RowContextFlyout>
+                <controls:ToolTableView.ConditionalCellStyles>
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsPendingChange}" Style="{StaticResource CautionCellStyle}" />
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsRemovedChange}" Style="{StaticResource CriticalCellStyle}" />
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsAddedChange}" Style="{StaticResource SuccessCellStyle}" />
-                </tv:TableView.ConditionalCellStyles>
-                <tv:TableView.Columns>
+                </controls:ToolTableView.ConditionalCellStyles>
+                <controls:ToolTableView.Columns>
                     <tv:TableViewTextColumn Header="Data" Binding="{Binding DateText}" SortMemberPath="Date" />
                     <tv:TableViewTextColumn Header="Origem" Binding="{Binding OriginText}" />
                     <tv:TableViewTextColumn Header="Ação" Binding="{Binding Action}" />
@@ -436,8 +436,8 @@
                     <tv:TableViewTextColumn Header="Usuário / autor" Binding="{Binding User}" />
                     <tv:TableViewTextColumn Header="Commit" Binding="{Binding CommitText}" />
                     <tv:TableViewTextColumn Header="Detalhe" Binding="{Binding Detail}" />
-                </tv:TableView.Columns>
-            </tv:TableView>
+                </controls:ToolTableView.Columns>
+            </controls:ToolTableView>
 
             <toolkit:GridSplitter Grid.Row="3" Style="{StaticResource RowSplitterStyle}" />
 
@@ -500,26 +500,6 @@
                     <TreeView x:Name="ArtifactTree" SelectionMode="Single"
                               ItemsSource="{x:Bind ViewModel.ArtifactNodes, Mode=OneWay}"
                               SelectionChanged="ArtifactTree_SelectionChanged">
-                        <!-- Seleção mais visível que a padrão (destino do "Ir para o artefato"): accent com transparência,
-                             como na árvore do MarkdownEditor. -->
-                        <TreeView.Resources>
-                            <ResourceDictionary>
-                                <ResourceDictionary.ThemeDictionaries>
-                                    <ResourceDictionary x:Key="Light">
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{ThemeResource SystemAccentColor}" Opacity="0.22" />
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.30" />
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.16" />
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedDisabled" Color="{ThemeResource SystemAccentColor}" Opacity="0.12" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="Dark">
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.28" />
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.36" />
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.20" />
-                                        <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedDisabled" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.14" />
-                                    </ResourceDictionary>
-                                </ResourceDictionary.ThemeDictionaries>
-                            </ResourceDictionary>
-                        </TreeView.Resources>
                         <TreeView.ItemTemplate>
                             <DataTemplate x:DataType="vm:ArtifactNode">
                                 <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind IsExpanded, Mode=TwoWay}">
@@ -531,22 +511,22 @@
                     </TreeView>
                 </Border>
 
-                <tv:TableView x:Name="ContentTable" Grid.Row="1"
-                              Style="{StaticResource ToolTableViewStyle}" SelectionMode="Single"
-                              ItemsSource="{x:Bind ViewModel.ContentMatches.Items}"
-                              Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.SearchInContent), Mode=OneWay}">
-                    <tv:TableView.RowContextFlyout>
+                <controls:ToolTableView x:Name="ContentTable" Grid.Row="1"
+                                        Style="{StaticResource ToolTableViewStyle}" SelectionMode="Single"
+                                        ItemsSource="{x:Bind ViewModel.ContentMatches.Items}"
+                                        Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.SearchInContent), Mode=OneWay}">
+                    <controls:ToolTableView.RowContextFlyout>
                         <MenuFlyout />
-                    </tv:TableView.RowContextFlyout>
-                    <tv:TableView.Columns>
+                    </controls:ToolTableView.RowContextFlyout>
+                    <controls:ToolTableView.Columns>
                         <tv:TableViewTextColumn Header="Artefato" Binding="{Binding ArtifactName}" />
                         <tv:TableViewTextColumn Header="Arquivo" Binding="{Binding FileName}" />
                         <tv:TableViewTextColumn Header="Linha" Binding="{Binding LineNumber}" />
                         <tv:TableViewTextColumn Header="Texto" Binding="{Binding Line}" />
                         <tv:TableViewTextColumn Header="Tipo" Binding="{Binding KindText}" />
                         <tv:TableViewTextColumn Header="Schema" Binding="{Binding Schema}" />
-                    </tv:TableView.Columns>
-                </tv:TableView>
+                    </controls:ToolTableView.Columns>
+                </controls:ToolTableView>
             </Grid>
 
             <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ColumnSplitterStyle}" />
@@ -604,19 +584,19 @@
                              Text="{x:Bind ViewModel.ArtifactFileContent, Mode=OneWay}" />
                 </Grid>
 
-                <tv:TableView x:Name="ArtifactHistoryTable" Grid.Row="2" Visibility="Collapsed"
-                              Style="{StaticResource ToolTableViewStyle}"
-                              ItemsSource="{x:Bind ViewModel.ArtifactHistory.Items}">
-                    <tv:TableView.RowContextFlyout>
+                <controls:ToolTableView x:Name="ArtifactHistoryTable" Grid.Row="2" Visibility="Collapsed"
+                                        Style="{StaticResource ToolTableViewStyle}"
+                                        ItemsSource="{x:Bind ViewModel.ArtifactHistory.Items}">
+                    <controls:ToolTableView.RowContextFlyout>
                         <MenuFlyout />
-                    </tv:TableView.RowContextFlyout>
-                    <tv:TableView.Columns>
+                    </controls:ToolTableView.RowContextFlyout>
+                    <controls:ToolTableView.Columns>
                         <tv:TableViewTextColumn Header="Data" Binding="{Binding DateText}" SortMemberPath="Date" />
                         <tv:TableViewTextColumn Header="Usuário" Binding="{Binding User}" />
                         <tv:TableViewTextColumn Header="Código" Binding="{Binding UserCode}" />
                         <tv:TableViewTextColumn Header="Detalhe" Binding="{Binding Detail}" />
-                    </tv:TableView.Columns>
-                </tv:TableView>
+                    </controls:ToolTableView.Columns>
+                </controls:ToolTableView>
 
                 <Grid x:Name="CommitsPanel" Grid.Row="2" Visibility="Collapsed">
                     <Grid.RowDefinitions>
@@ -624,24 +604,24 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="3*" MinHeight="120" />
                     </Grid.RowDefinitions>
-                    <tv:TableView x:Name="ArtifactCommitsTable"
-                                  Style="{StaticResource ToolTableViewStyle}" SelectionMode="Single"
-                                  ItemsSource="{x:Bind ViewModel.ArtifactCommits.Items}">
-                        <tv:TableView.RowContextFlyout>
+                    <controls:ToolTableView x:Name="ArtifactCommitsTable"
+                                            Style="{StaticResource ToolTableViewStyle}" SelectionMode="Single"
+                                            ItemsSource="{x:Bind ViewModel.ArtifactCommits.Items}">
+                        <controls:ToolTableView.RowContextFlyout>
                             <MenuFlyout />
-                        </tv:TableView.RowContextFlyout>
-                        <tv:TableView.ConditionalCellStyles>
+                        </controls:ToolTableView.RowContextFlyout>
+                        <controls:ToolTableView.ConditionalCellStyles>
                             <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsPendingCommit}" Style="{StaticResource CautionCellStyle}" />
-                        </tv:TableView.ConditionalCellStyles>
-                        <tv:TableView.Columns>
+                        </controls:ToolTableView.ConditionalCellStyles>
+                        <controls:ToolTableView.Columns>
                             <tv:TableViewTextColumn Header="Data" Binding="{Binding DateText}" SortMemberPath="Date" />
                             <tv:TableViewTextColumn Header="Autor" Binding="{Binding Author}" />
                             <tv:TableViewTextColumn Header="Ação" Binding="{Binding Action}" />
                             <tv:TableViewTextColumn Header="Arquivos" Binding="{Binding FilesText}" />
                             <tv:TableViewTextColumn Header="Mensagem" Binding="{Binding Subject}" />
                             <tv:TableViewTextColumn Header="Commit" Binding="{Binding ShortSha}" />
-                        </tv:TableView.Columns>
-                    </tv:TableView>
+                        </controls:ToolTableView.Columns>
+                    </controls:ToolTableView>
                     <toolkit:GridSplitter Grid.Row="1" Style="{StaticResource RowSplitterStyle}" />
                     <ListView x:Name="ArtifactDiffList" Grid.Row="2" Style="{StaticResource DiffListViewStyle}"
                               ItemsSource="{x:Bind ViewModel.ArtifactDiff, Mode=OneWay}"
