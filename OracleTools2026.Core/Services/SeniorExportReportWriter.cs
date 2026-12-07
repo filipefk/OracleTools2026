@@ -74,12 +74,14 @@ public sealed class SeniorExportReportWriter
         Line("Itens exportados:", data.Items(options).Count);
         if (options.IncludeWebServices)
         {
-            var ports = data.Services.SelectMany(s => s.Ports).ToList();
-            Line("Webservices:", data.Services.Count);
+            var consumed = data.Services.Where(s => s.IsConsumed).ToList();
+            var ports = data.Services.Where(s => !s.IsConsumed).SelectMany(s => s.Ports).ToList();
+            Line("Webservices:", data.Services.Count - consumed.Count);
             Line("Portas:", ports.Count);
             Line("Portas com parâmetros:", ports.Count(p => p.ParametersXml is not null));
             Line("Regras decodificadas:", ports.Count(p => p.RuleSource is not null));
             Line("Regras com erro na decodificação:", ports.Count(p => p.RuleError is not null));
+            Line("Webservices consumidos:", $"{consumed.Count} ({consumed.Sum(s => s.Ports.Count)} porta(s))");
             if (report.Dependencies is { } dependencies)
             {
                 Line("Regras com dependências:", dependencies.Dependencies.Count(d => d.Calls.Count > 0 || d.Tables.Count > 0));
@@ -337,6 +339,7 @@ public sealed class SeniorExportReportWriter
     private static string KindText(SeniorItemKind kind) => kind switch
     {
         SeniorItemKind.WebService => "Webservice",
+        SeniorItemKind.ConsumedWebService => "Webservice consumido",
         SeniorItemKind.Table => "Tabela",
         SeniorItemKind.StandardTableFields => "Campos em tabela padrão",
         SeniorItemKind.List => "Lista",

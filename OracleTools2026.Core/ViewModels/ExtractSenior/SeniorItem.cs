@@ -22,6 +22,7 @@ public sealed partial class SeniorItem : CheckableItem
     public string KindText => Kind switch
     {
         SeniorItemKind.WebService => "Webservice",
+        SeniorItemKind.ConsumedWebService => "Webservice consumido",
         SeniorItemKind.Table => "Tabela",
         SeniorItemKind.StandardTableFields => "Campos em tabela padrão",
         SeniorItemKind.List => "Lista",

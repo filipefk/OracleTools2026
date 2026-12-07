@@ -1,6 +1,7 @@
 using Oracle.ManagedDataAccess.Client;
 using OracleTools2026.Models;
 using OracleTools2026.Models.Senior;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -184,32 +185,43 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             """;
 
         var portRows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R960PRT x WHERE {customServiceFilter}", cancellationToken);
-        List<SeniorRow> ruleRows = readRules
-            ? await ReadRowsAsync(connection,
-                $"SELECT x.PRVID, x.SRVID, x.PRTID, x.RULDAT FROM {schema}.R960RUL x WHERE {customServiceFilter}", cancellationToken)
-            : [];
+
+        // Sem decodificar (lista da tela), só as chaves: a existência da regra decide se o serviço é publicado.
+        var ruleColumns = readRules ? "x.PRVID, x.SRVID, x.PRTID, x.RULDAT" : "x.PRVID, x.SRVID, x.PRTID";
+        var ruleRows = await ReadRowsAsync(connection,
+            $"SELECT {ruleColumns} FROM {schema}.R960RUL x WHERE {customServiceFilter}", cancellationToken);
 
         var portsByService = portRows.ToLookup(p => p.Key("PRVID", "SRVID"));
+        var rulesByService = ruleRows.ToLookup(r => r.Key("PRVID", "SRVID"));
         var rulesByPort = ruleRows.ToLookup(r => r.Key("PRVID", "SRVID", "PRTID"));
 
-        var services = new List<SeniorService>();
-        foreach (var serviceRow in serviceRows.OrderBy(s => s.Text("SRVNAM"), StringComparer.Ordinal))
+        var records = new List<SeniorServiceRecord>();
+        foreach (var serviceRow in serviceRows)
         {
             var serviceName = serviceRow.Text("SRVNAM").Trim();
             var ports = new List<SeniorPort>();
             var servicePortRows = portsByService[serviceRow.Key("PRVID", "SRVID")].ToList();
+            var publishedPorts = 0;
 
             // O Senior grava o PRMDEF em partes de até 8000 caracteres, uma linha do R960PRT por parte (PRMSEQ 0, 1, 2...):
             // o XML é a junção das partes em ordem. Os demais campos vêm da primeira parte.
             var portParts = servicePortRows
                 .GroupBy(p => p.Key("PRVID", "SRVID", "PRTID"))
                 .Select(g => g.OrderBy(p => p["PRMSEQ"] is decimal sequence ? sequence : 0).ToList());
-            foreach (var parts in portParts.OrderBy(g => g[0].Text("PRTNAM"), StringComparer.Ordinal))
+            foreach (var parts in portParts
+                         .OrderBy(g => g[0].Text("PRTNAM"), StringComparer.Ordinal)
+                         .ThenBy(g => g[0]["PRTID"] is decimal id ? id : 0))
             {
                 var portRow = parts[0];
                 var portName = portRow.Text("PRTNAM").Trim();
                 var parameters = string.Concat(parts.Select(p => p.Text("PRMDEF"))).Trim();
-                var (ruleSource, ruleError) = DecodeRule(rulesByPort[portRow.Key("PRVID", "SRVID", "PRTID")].ToList());
+                var (ruleSource, ruleError) = readRules
+                    ? DecodeRule(rulesByPort[portRow.Key("PRVID", "SRVID", "PRTID")].ToList())
+                    : (null, null);
+                if (portRow.Text("TIPSER").Trim().Length > 0)
+                {
+                    publishedPorts++;
+                }
 
                 ports.Add(new SeniorPort(
                     serviceName,
@@ -221,14 +233,18 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                     readHistory ? ReadChangeHistory(serviceName, portName, parameters, warnings) : []));
             }
 
-            services.Add(new SeniorService(
+            records.Add(new SeniorServiceRecord(
+                Convert.ToInt32(serviceRow["PRVID"], CultureInfo.InvariantCulture),
+                Convert.ToInt32(serviceRow["SRVID"], CultureInfo.InvariantCulture),
                 serviceName,
+                rulesByService[serviceRow.Key("PRVID", "SRVID")].Any(),
+                publishedPorts,
                 SeniorColumns.ToAttributes(serviceRow, SeniorColumns.Service, "PRVID", "SRVID", "SRVNAM"),
                 ports,
                 SeniorColumns.LastChange([serviceRow, .. servicePortRows])));
         }
 
-        return services;
+        return SeniorServiceGrouper.Group(records);
     }
 
     private (string? Source, string? Error) DecodeRule(IReadOnlyList<SeniorRow> rules)

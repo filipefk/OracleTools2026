@@ -509,6 +509,7 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     private static string KindCountText(SeniorItemKind kind) => kind switch
     {
         SeniorItemKind.WebService => "webservice(s)",
+        SeniorItemKind.ConsumedWebService => "webservice(s) consumido(s)",
         SeniorItemKind.Table => "tabela(s)",
         SeniorItemKind.StandardTableFields => "tabela(s) padrão",
         SeniorItemKind.List => "lista(s)",

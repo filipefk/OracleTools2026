@@ -11,8 +11,9 @@ public sealed partial class SeniorDependencyScanner
 
     public SeniorDependencyScan Scan(IReadOnlyList<SeniorService> services)
     {
-        // Do nome mais longo para o mais curto, para "a.b.c" ganhar de "a.b" ao resolver "a.b.c.Porta".
-        var serviceNames = services.Select(s => s.Name).OrderByDescending(n => n.Length).ToList();
+        // Do nome mais longo para o mais curto, para "a.b.c" ganhar de "a.b" ao resolver "a.b.c.Porta". O
+        // "interno.X" chama um serviço publicado; os consumidos não entram.
+        var serviceNames = services.Where(s => !s.IsConsumed).Select(s => s.Name).OrderByDescending(n => n.Length).ToList();
         var dependencies = new List<SeniorDependency>();
         var warnings = new List<string>();
 

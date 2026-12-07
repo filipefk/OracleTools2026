@@ -9,6 +9,9 @@ namespace OracleTools2026.Services;
 // arquivos órfãos: os que estão nas pastas dos tipos exportados mas não saíram desta exportação.
 public sealed class SeniorExportWriter
 {
+    public const string WebServicesFolder = "webservices";
+    public const string ConsumedWebServicesFolder = "webservices-consumidos";
+
     private const string CbdsVolatileComment = "Fora do arquivo por serem voláteis: LASUPD e CODUSU";
 
     private static readonly Encoding FileEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -61,30 +64,31 @@ public sealed class SeniorExportWriter
         {
             foreach (var service in data.Services)
             {
-                var key = new SeniorItemKey(SeniorItemKind.WebService, service.Name);
-                Add(key, BuildService(data.Owner, service), "webservices", service.Name, "servico.yaml");
+                var key = service.Key;
+                var folder = service.IsConsumed ? ConsumedWebServicesFolder : WebServicesFolder;
+                Add(key, BuildService(data.Owner, service), folder, service.Name, "servico.yaml");
                 foreach (var port in service.Ports)
                 {
-                    Add(key, BuildPort(data.Owner, port), "webservices", service.Name, port.Name, "porta.yaml");
+                    Add(key, BuildPort(data.Owner, port), folder, service.Name, port.Name, "porta.yaml");
                     if (port.ParametersXml is not null)
                     {
-                        Add(key, EndWithNewLine(port.ParametersXml), "webservices", service.Name, port.Name, "parametros.xml");
+                        Add(key, EndWithNewLine(port.ParametersXml), folder, service.Name, port.Name, "parametros.xml");
                     }
 
                     if (port.RuleSource is not null)
                     {
-                        Add(key, EndWithNewLine(port.RuleSource), "webservices", service.Name, port.Name, "regra.lsp");
+                        Add(key, EndWithNewLine(port.RuleSource), folder, service.Name, port.Name, "regra.lsp");
                     }
                     else if (port.RuleError is not null)
                     {
                         // Não apaga a versão anterior do fonte só porque a decodificação falhou agora.
                         Item(key).Errors.Add($"Regra da porta {port.QualifiedName}: {port.RuleError}");
-                        kept.Add(Path.Combine(root, "webservices", FileNames.ToSafeFileName(service.Name), FileNames.ToSafeFileName(port.Name), "regra.lsp"));
+                        kept.Add(Path.Combine(root, folder, FileNames.ToSafeFileName(service.Name), FileNames.ToSafeFileName(port.Name), "regra.lsp"));
                     }
 
                     if (port.History.Count > 0)
                     {
-                        Add(key, BuildPortHistory(data.Owner, port), "webservices", service.Name, port.Name, "historico.yaml");
+                        Add(key, BuildPortHistory(data.Owner, port), folder, service.Name, port.Name, "historico.yaml");
                     }
                 }
             }
@@ -274,9 +278,9 @@ public sealed class SeniorExportWriter
         return first switch
         {
             // Sem o histórico marcado, os historico.yaml que já existem ficam como estão.
-            "webservices" or "regras" when !options.IncludeHistory
+            WebServicesFolder or ConsumedWebServicesFolder or "regras" when !options.IncludeHistory
                 && parts[^1].Equals("historico.yaml", StringComparison.OrdinalIgnoreCase) => false,
-            "webservices" => options.IncludeWebServices,
+            WebServicesFolder or ConsumedWebServicesFolder => options.IncludeWebServices,
             "dependencias.yaml" => options.IncludeWebServices && parts.Length == 1,
             "regras" => options.IncludeRuleLinks,
             "cbds" when relativePath.EndsWith(".oracle.sql", StringComparison.OrdinalIgnoreCase) => options.IncludeTableDdl,
@@ -289,7 +293,8 @@ public sealed class SeniorExportWriter
     {
         var yaml = new YamlText()
             .Comment($"Origem: R960SRV (schema {owner})")
-            .Value("servico", service.Name);
+            .Value("servico", service.ServiceName)
+            .Value("provedores", service.Providers, "PRVID dos registros idênticos");
         WriteAttributes(yaml, service.Attributes);
 
         if (service.Ports.Count == 0)

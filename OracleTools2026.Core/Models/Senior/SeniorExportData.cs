@@ -20,8 +20,7 @@ public sealed record SeniorExportData(
         var items = new List<SeniorItemSummary>();
         if (options.IncludeWebServices)
         {
-            items.AddRange(Services.Select(s => new SeniorItemSummary(
-                new SeniorItemKey(SeniorItemKind.WebService, s.Name), $"{s.Ports.Count} porta(s)", s.LastChange)));
+            items.AddRange(Services.Select(s => new SeniorItemSummary(s.Key, $"{s.Ports.Count} porta(s)", s.LastChange)));
         }
 
         if (options.IncludeCbds || options.IncludeTableDdl)
@@ -71,7 +70,7 @@ public sealed record SeniorExportData(
 
         return this with
         {
-            Services = Services.Where(s => selection.Contains(new SeniorItemKey(SeniorItemKind.WebService, s.Name))).ToList(),
+            Services = Services.Where(s => selection.Contains(s.Key)).ToList(),
             Tables = Tables.Where(t => selection.Contains(new SeniorItemKey(SeniorItemKind.Table, t.Name))).ToList(),
             StandardTableFields = StandardTableFields.Where(f => standardTables.Contains(f.TableName)).ToList(),
             Lists = Lists.Where(l => selection.Contains(new SeniorItemKey(SeniorItemKind.List, l.Name))).ToList(),

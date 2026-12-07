@@ -10,6 +10,8 @@ public static class SeniorAuditTexts
     {
         SeniorArtifactKind.WebService => "Webservice",
         SeniorArtifactKind.Port => "Porta",
+        SeniorArtifactKind.ConsumedWebService => "Webservice consumido",
+        SeniorArtifactKind.ConsumedPort => "Porta consumida",
         SeniorArtifactKind.Table => "Tabela",
         SeniorArtifactKind.StandardTableFields => "Campos em tabela padrão",
         SeniorArtifactKind.List => "Lista",

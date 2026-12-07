@@ -4,6 +4,8 @@ public enum SeniorArtifactKind
 {
     WebService,
     Port,
+    ConsumedWebService,
+    ConsumedPort,
     Table,
     StandardTableFields,
     List,

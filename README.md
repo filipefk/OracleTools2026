@@ -85,6 +85,8 @@ Extensões dos arquivos gerados:
 - O **schema** é escolhido na tela, entre os owners que têm a tabela `R960SRV` (padrão: o usuário conectado).
 - Tipos marcáveis:
   - **Webservices**: `R960SRV`, `R960PRT` e `R960RUL`, exceto os serviços padrão `com.senior.*`. O fonte LSP das regras (`RULDAT`) é decodificado. Gera também o `dependencias.yaml`, com os serviços chamados (`Definir interno.<serviço>`) e as tabelas `USU_T*` usadas por cada porta.
+    - Cada registro da `R960SRV` é um provedor + serviço (`PRVID` + `SRVID`). Com porta com `TIPSER` preenchido ou com regra, é **publicado** (código do sistema) e vai para `webservices/`. Sem nenhum dos dois, é **consumido** (WSDL importado de um serviço externo ou de outro sistema Senior, que o sistema chama) e vai para `webservices-consumidos/`.
+    - O mesmo nome pode existir em vários provedores. Registros idênticos viram um item só, e o `servico.yaml` lista os `provedores`. Quando o conteúdo é diferente, o principal fica com o nome puro: primeiro o que tem regra, depois o com mais portas publicadas, depois o de menor `PRVID`. Os demais viram `<serviço> (provedor N)`. Registros com regra nunca são unidos.
   - **CBDS**: tabelas `USU_T*` com campos e índices (`R998TBL`, `R998FLD`, `R998IND`, `R998FND`), campos `USU_*` de tabelas padrão, listas (`R998LST`, `R998LSF`) e visões (`R998VIW`, com o SQL concatenado na ordem de `VIWSEQ`).
   - **Vínculos de regras** (`E098REG`), agrupados por módulo e identificador.
   - **DDL de referência** das tabelas `USU_T*` (`DBMS_METADATA.GET_DDL`, sem parâmetros de armazenamento).
@@ -100,6 +102,7 @@ Extensões dos arquivos gerados:
 <SCHEMA>/
   webservices/<serviço>/servico.yaml
   webservices/<serviço>/<porta>/porta.yaml · parametros.xml · regra.lsp · historico.yaml
+  webservices-consumidos/<serviço>/...   (mesma estrutura)
   cbds/tabelas/<tabela>.yaml · <tabela>.oracle.sql
   cbds/campos/<tabela padrão>.yaml
   cbds/listas/<lista>.yaml

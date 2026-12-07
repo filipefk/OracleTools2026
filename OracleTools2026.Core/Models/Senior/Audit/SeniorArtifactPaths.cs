@@ -6,6 +6,7 @@ namespace OracleTools2026.Models.Senior.Audit;
 // Liga um arquivo do repositório ao artefato, pela estrutura de pastas gravada pela exportação:
 //   <SCHEMA>/dependencias.yaml
 //   <SCHEMA>/webservices/<serviço>/servico.yaml e <SCHEMA>/webservices/<serviço>/<porta>/*
+//   <SCHEMA>/webservices-consumidos/<serviço>/... (mesma estrutura, serviços que o sistema chama)
 //   <SCHEMA>/cbds/{tabelas,campos,listas,visoes}/<nome>.*
 //   <SCHEMA>/regras/<módulo>/<identificador>/*
 //   relatorio-extracao.txt (raiz)
@@ -42,16 +43,18 @@ public static class SeniorArtifactPaths
             case DependenciesFileName when parts.Length == 2:
                 return Create(path, schema, SeniorArtifactKind.Dependencies, "", parts[1], Literal(path), schema);
 
-            case "webservices" when parts.Length == 4:
+            case SeniorExportWriter.WebServicesFolder or SeniorExportWriter.ConsumedWebServicesFolder when parts.Length == 4:
                 {
                     var folder = Join(parts, 3);
-                    return Create(folder, schema, SeniorArtifactKind.WebService, "", parts[2], Glob(folder) + "/*", folder);
+                    var kind = IsConsumed(parts[1]) ? SeniorArtifactKind.ConsumedWebService : SeniorArtifactKind.WebService;
+                    return Create(folder, schema, kind, "", parts[2], Glob(folder) + "/*", folder);
                 }
 
-            case "webservices" when parts.Length == 5:
+            case SeniorExportWriter.WebServicesFolder or SeniorExportWriter.ConsumedWebServicesFolder when parts.Length == 5:
                 {
                     var folder = Join(parts, 4);
-                    return Create(folder, schema, SeniorArtifactKind.Port, parts[2], parts[3], Literal(folder), folder);
+                    var kind = IsConsumed(parts[1]) ? SeniorArtifactKind.ConsumedPort : SeniorArtifactKind.Port;
+                    return Create(folder, schema, kind, parts[2], parts[3], Literal(folder), folder);
                 }
 
             case "cbds" when parts.Length == 4 && CbdsKind(parts[2]) is { } kind:
@@ -74,7 +77,11 @@ public static class SeniorArtifactPaths
         }
     }
 
-    public static string WebServiceId(string schema, string service) => $"{schema}/webservices/{service}";
+    public static string WebServiceId(string schema, string service, bool consumed = false) =>
+        $"{schema}/{(consumed ? SeniorExportWriter.ConsumedWebServicesFolder : SeniorExportWriter.WebServicesFolder)}/{service}";
+
+    private static bool IsConsumed(string folder) =>
+        folder.Equals(SeniorExportWriter.ConsumedWebServicesFolder, StringComparison.OrdinalIgnoreCase);
 
     // Arquivos da raiz do repositório que não são artefatos e ficam fora da auditoria.
     private static readonly HashSet<string> IgnoredRootFiles = new([".gitignore", "CLAUDE.md", "README.md"],

@@ -32,6 +32,8 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     private static readonly (string Prefix, SeniorArtifactKind Kind)[] ReportItemPrefixes =
     [
+        // Antes de "Webservice ", que também é prefixo deste.
+        ("Webservice consumido ", SeniorArtifactKind.ConsumedWebService),
         ("Webservice ", SeniorArtifactKind.WebService),
         ("Tabela ", SeniorArtifactKind.Table),
         ("Campos em tabela padrão ", SeniorArtifactKind.StandardTableFields),
@@ -977,7 +979,8 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             var schemaNode = new ArtifactNode(schemaGroup.Key) { IsExpanded = true };
             roots.Add(schemaNode);
             var items = schemaGroup.ToList();
-            AddWebServices(schemaNode, schemaGroup.Key, items, index);
+            AddWebServices(schemaNode, schemaGroup.Key, items, index, consumed: false);
+            AddWebServices(schemaNode, schemaGroup.Key, items, index, consumed: true);
             AddFlat(schemaNode, "Tabelas USU_T*", items, SeniorArtifactKind.Table);
             AddFlat(schemaNode, "Campos USU_* em tabelas padrão", items, SeniorArtifactKind.StandardTableFields);
             AddFlat(schemaNode, "Listas", items, SeniorArtifactKind.List);
@@ -1014,11 +1017,15 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     }
 
     // Serviços com as portas como filhos; um serviço entra se ele ou uma das portas passou no filtro.
-    private void AddWebServices(ArtifactNode schemaNode, string schema, List<SeniorArtifact> items, SeniorArtifactIndex index)
+    private void AddWebServices(ArtifactNode schemaNode, string schema, List<SeniorArtifact> items, SeniorArtifactIndex index,
+        bool consumed)
     {
-        var services = items.Where(a => a.Kind == SeniorArtifactKind.WebService)
+        var (serviceKind, portKind, title) = consumed
+            ? (SeniorArtifactKind.ConsumedWebService, SeniorArtifactKind.ConsumedPort, "Webservices consumidos")
+            : (SeniorArtifactKind.WebService, SeniorArtifactKind.Port, "Webservices");
+        var services = items.Where(a => a.Kind == serviceKind)
             .ToDictionary(a => a.Name, StringComparer.OrdinalIgnoreCase);
-        var ports = items.Where(a => a.Kind == SeniorArtifactKind.Port)
+        var ports = items.Where(a => a.Kind == portKind)
             .ToLookup(a => a.Container, StringComparer.OrdinalIgnoreCase);
         var names = services.Keys.Union(ports.Select(p => p.Key), StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
@@ -1028,10 +1035,10 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             return;
         }
 
-        var group = new ArtifactNode($"Webservices ({names.Count})", null, schemaNode);
+        var group = new ArtifactNode($"{title} ({names.Count})", null, schemaNode);
         foreach (var name in names)
         {
-            var service = services.GetValueOrDefault(name) ?? index.Find(SeniorArtifactPaths.WebServiceId(schema, name));
+            var service = services.GetValueOrDefault(name) ?? index.Find(SeniorArtifactPaths.WebServiceId(schema, name, consumed));
             var serviceNode = service is null ? new ArtifactNode(name, null, group) : AddLeaf(name, service, group);
             foreach (var port in ports[name])
             {
