@@ -387,10 +387,19 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="{x:Bind ViewModel.ChangeDetailTitle, Mode=OneWay}"
                            Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                <ComboBox Grid.Row="1" MinWidth="280" PlaceholderText="Arquivo"
-                          ItemsSource="{x:Bind ViewModel.ChangeDiff.Files}"
-                          SelectedItem="{x:Bind ViewModel.ChangeDiff.SelectedFile, Mode=TwoWay}"
-                          Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.ChangeDiff.HasFiles), Mode=OneWay}" />
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12"
+                            Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.ChangeDiff.HasFiles), Mode=OneWay}">
+                    <ComboBox MinWidth="280" PlaceholderText="Arquivo"
+                              ItemsSource="{x:Bind ViewModel.ChangeDiff.Files}"
+                              SelectedItem="{x:Bind ViewModel.ChangeDiff.SelectedFile, Mode=TwoWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                                ToolTipService.ToolTip="Escolha o arquivo na lista para ver a diferença">
+                        <FontIcon Glyph="&#xE72B;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.ChangeDiff.FilesCountText, Mode=OneWay}"
+                                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
                 <controls:CodeView Grid.Row="2" Document="{x:Bind ViewModel.ChangeDiff.Document, Mode=OneWay}" />
             </Grid>
         </Grid>
@@ -568,10 +577,19 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <ComboBox MinWidth="280" PlaceholderText="Arquivo"
-                                  ItemsSource="{x:Bind ViewModel.ArtifactDiff.Files}"
-                                  SelectedItem="{x:Bind ViewModel.ArtifactDiff.SelectedFile, Mode=TwoWay}"
-                                  Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.ArtifactDiff.HasFiles), Mode=OneWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12"
+                                    Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.ArtifactDiff.HasFiles), Mode=OneWay}">
+                            <ComboBox MinWidth="280" PlaceholderText="Arquivo"
+                                      ItemsSource="{x:Bind ViewModel.ArtifactDiff.Files}"
+                                      SelectedItem="{x:Bind ViewModel.ArtifactDiff.SelectedFile, Mode=TwoWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                                        ToolTipService.ToolTip="Escolha o arquivo na lista para ver a diferença">
+                                <FontIcon Glyph="&#xE72B;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.ArtifactDiff.FilesCountText, Mode=OneWay}"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
                         <controls:CodeView Grid.Row="1" Document="{x:Bind ViewModel.ArtifactDiff.Document, Mode=OneWay}" />
                     </Grid>
                 </Grid>

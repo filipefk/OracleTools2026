@@ -21,6 +21,8 @@ public sealed partial class FileDiffViewModel(GitClient git, Action<string> show
 
     public bool HasFiles => Files.Count > 0;
 
+    public string FilesCountText => Files.Count == 1 ? "1 arquivo alterado" : $"{Files.Count} arquivos alterados";
+
     [ObservableProperty]
     public partial FileDiffItem? SelectedFile { get; set; }
 
@@ -86,6 +88,7 @@ public sealed partial class FileDiffViewModel(GitClient git, Action<string> show
         }
 
         OnPropertyChanged(nameof(HasFiles));
+        OnPropertyChanged(nameof(FilesCountText));
     }
 
     private async Task LoadAsync(FileDiffItem? item, CancellationToken ct)
