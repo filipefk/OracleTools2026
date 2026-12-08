@@ -497,7 +497,7 @@
                         <TextBlock Text="{x:Bind ViewModel.ArtifactTitle, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
                                    TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
                         <TextBlock Text="{x:Bind ViewModel.ArtifactSubtitle, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                 Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.HasArtifact), Mode=OneWay}">

@@ -1137,7 +1137,9 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         var commits = _data.CommitsByArtifact.GetValueOrDefault(artifact.Id) ?? [];
         ArtifactCommits.Reset(commits);
 
-        var place = artifact.Exists ? artifact.Folder : "removido (existe só no histórico do Git)";
+        var place = artifact.Exists
+            ? Path.GetFullPath(Path.Combine(_data.Folder, artifact.Folder))
+            : "removido (existe só no histórico do Git)";
         ArtifactSubtitle = $"{(artifact.Schema.Length > 0 ? artifact.Schema + " - " : "")}{place} - " +
                            $"{history?.Entries.Count ?? 0} gravação(ões) registrada(s) pelo Senior - " +
                            $"{commits.Count(c => !c.IsPending)} commit(s)" +
