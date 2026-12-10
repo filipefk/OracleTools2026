@@ -328,23 +328,28 @@
                               ToolTipService.ToolTip="Git: o que mudou no conteúdo entre as extrações. Senior: quem gravou e quando, segundo o próprio Senior (historico.yaml)." />
                     <TextBox Grid.Column="3" Header="Filtrar" PlaceholderText="Artefato, usuário, mensagem ou commit"
                              Text="{x:Bind ViewModel.ChangeFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="12"
-                                ToolTipService.ToolTip="Mostra só as alterações feitas depois desta data e hora (commits, gravações do Senior e arquivos sem commit). Não afeta as abas Última extração e Artefatos.">
-                        <CheckBox Content="Só depois de" VerticalAlignment="Center" MinWidth="0"
-                                  IsChecked="{x:Bind ViewModel.UseCutoff, Mode=TwoWay}" />
-                        <CalendarDatePicker VerticalAlignment="Center" DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}"
-                                            IsEnabled="{x:Bind ViewModel.UseCutoff, Mode=OneWay}"
-                                            Date="{x:Bind ViewModel.CutoffDate, Mode=TwoWay}" />
-                        <TimePicker VerticalAlignment="Center" ClockIdentifier="24HourClock" MinuteIncrement="1"
-                                    IsEnabled="{x:Bind ViewModel.UseCutoff, Mode=OneWay}"
-                                    Time="{x:Bind ViewModel.CutoffTime, Mode=TwoWay}" />
-                        <Button VerticalAlignment="Center" Command="{x:Bind ViewModel.SetCutoffToNowCommand}"
-                                ToolTipService.ToolTip="Usa a data e a hora atuais como corte">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE823;" FontSize="14" />
-                                <TextBlock Text="Agora" />
-                            </StackPanel>
-                        </Button>
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="32">
+                        <StackPanel Orientation="Horizontal" Spacing="12"
+                                    ToolTipService.ToolTip="Mostra só as alterações feitas depois desta data e hora (commits, gravações do Senior e arquivos sem commit). Não afeta as abas Última extração e Artefatos.">
+                            <CheckBox Content="Só depois de" VerticalAlignment="Center" MinWidth="0"
+                                      IsChecked="{x:Bind ViewModel.UseCutoff, Mode=TwoWay}" />
+                            <CalendarDatePicker VerticalAlignment="Center" DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}"
+                                                IsEnabled="{x:Bind ViewModel.UseCutoff, Mode=OneWay}"
+                                                Date="{x:Bind ViewModel.CutoffDate, Mode=TwoWay}" />
+                            <TimePicker VerticalAlignment="Center" ClockIdentifier="24HourClock" MinuteIncrement="1"
+                                        IsEnabled="{x:Bind ViewModel.UseCutoff, Mode=OneWay}"
+                                        Time="{x:Bind ViewModel.CutoffTime, Mode=TwoWay}" />
+                            <Button VerticalAlignment="Center" Command="{x:Bind ViewModel.SetCutoffToNowCommand}"
+                                    ToolTipService.ToolTip="Usa a data e a hora atuais como corte">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE823;" FontSize="14" />
+                                    <TextBlock Text="Agora" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <CheckBox Content="Mostrar gravações sem alteração" VerticalAlignment="Center" MinWidth="0"
+                                  IsChecked="{x:Bind ViewModel.ShowSavedWithoutChange, Mode=TwoWay}"
+                                  ToolTipService.ToolTip="Commits em que só o historico.yaml mudou: a porta foi salva no Senior sem alteração no conteúdo exportado" />
                     </StackPanel>
                 </Grid>
             </Expander>
@@ -361,6 +366,7 @@
                 </controls:ToolTableView.RowContextFlyout>
                 <controls:ToolTableView.ConditionalCellStyles>
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsPendingChange}" Style="{StaticResource CautionCellStyle}" />
+                    <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsSavedWithoutChangeChange}" Style="{StaticResource FaintCellStyle}" />
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsRemovedChange}" Style="{StaticResource CriticalCellStyle}" />
                     <tv:TableViewConditionalCellStyle Predicate="{x:Bind IsAddedChange}" Style="{StaticResource SuccessCellStyle}" />
                 </controls:ToolTableView.ConditionalCellStyles>

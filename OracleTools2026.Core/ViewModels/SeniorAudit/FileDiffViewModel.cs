@@ -34,7 +34,7 @@ public sealed partial class FileDiffViewModel(GitClient git, Action<string> show
         _repository = repository;
         _folder = folder;
         _commit = commit;
-        FillFiles(files.Select(f => new FileDiffItem(f)));
+        FillFiles(SeniorAuditTexts.HistoryLast(files).Select(f => new FileDiffItem(f)));
         SelectedFile = Files.FirstOrDefault();
         if (SelectedFile is null)
         {

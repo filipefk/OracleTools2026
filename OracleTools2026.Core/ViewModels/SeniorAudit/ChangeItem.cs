@@ -52,6 +52,8 @@ public sealed class ChangeItem
 
     public bool IsAdded => Action == "Incluído";
 
+    public bool IsSavedWithoutChange => Action == SeniorAuditTexts.SavedWithoutChangeText;
+
     public bool MatchesText(string text) =>
         ArtifactName.Contains(text, StringComparison.OrdinalIgnoreCase) ||
         User.Contains(text, StringComparison.OrdinalIgnoreCase) ||

@@ -31,12 +31,25 @@ public static class SeniorAuditTexts
         _ => status
     };
 
+    public const string SavedWithoutChangeText = "Gravado sem alteração";
+
     // Ação de um conjunto de arquivos do mesmo artefato.
     public static string ActionText(IReadOnlyCollection<GitFileChange> files) =>
-        files.All(f => f.IsAdded) ? "Incluído"
+        IsSavedWithoutChange(files) ? SavedWithoutChangeText
+        : files.All(f => f.IsAdded) ? "Incluído"
         : files.All(f => f.IsDeleted) ? "Removido"
         : "Alterado";
 
+    // Só o historico.yaml mudou (ou foi incluído): a porta foi salva no Senior sem alteração no conteúdo exportado.
+    public static bool IsSavedWithoutChange(IReadOnlyCollection<GitFileChange> files) =>
+        files.Count > 0 &&
+        files.All(f => !f.IsDeleted &&
+                       Path.GetFileName(f.Path).Equals(SeniorArtifactPaths.HistoryFileName, StringComparison.OrdinalIgnoreCase));
+
+    // O historico.yaml vai por último: os outros arquivos mostram o que mudou de fato.
+    public static IEnumerable<GitFileChange> HistoryLast(IEnumerable<GitFileChange> files) =>
+        files.OrderBy(f => Path.GetFileName(f.Path).Equals(SeniorArtifactPaths.HistoryFileName, StringComparison.OrdinalIgnoreCase));
+
     public static string FilesText(IEnumerable<GitFileChange> files) =>
-        string.Join(", ", files.Select(f => $"{Path.GetFileName(f.Path)} ({StatusText(f.Status)})"));
+        string.Join(", ", HistoryLast(files).Select(f => $"{Path.GetFileName(f.Path)} ({StatusText(f.Status)})"));
 }

@@ -41,6 +41,9 @@ public sealed partial class SeniorAuditPage : ToolPage
     public Predicate<TableViewConditionalCellStyleContext> IsPendingChange { get; } =
         context => context.DataItem is ChangeItem { Origin: ChangeOrigin.Pending };
 
+    public Predicate<TableViewConditionalCellStyleContext> IsSavedWithoutChangeChange { get; } =
+        context => context.DataItem is ChangeItem { IsSavedWithoutChange: true };
+
     public Predicate<TableViewConditionalCellStyleContext> IsRemovedChange { get; } =
         context => context.DataItem is ChangeItem { IsRemoved: true };
 

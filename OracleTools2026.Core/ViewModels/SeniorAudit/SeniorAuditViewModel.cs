@@ -83,6 +83,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         SelectedSchema = AllSchemas;
         SelectedPeriodIndex = 1;
         ChangeFilterText = "";
+        ShowSavedWithoutChange = true;
         LoadCutoff(settings);
         IsChangeFilterExpanded = true;
         ChangeCountText = "";
@@ -194,6 +195,11 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial string ChangeFilterText { get; set; }
 
+    // Commits/pendências em que só o historico.yaml mudou. Não é gravado no registro: abre sempre marcado.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
+    public partial bool ShowSavedWithoutChange { get; set; }
+
     // Corte: as alterações recentes mostram só o que aconteceu depois desta data e hora (ex.: ignora
     // extrações e ajustes feitos antes). As outras abas não usam o corte.
     [ObservableProperty]
@@ -232,6 +238,11 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             if (ChangeFilterText?.Trim() is { Length: > 0 } text)
             {
                 parts.Add($"\"{text}\"");
+            }
+
+            if (!ShowSavedWithoutChange)
+            {
+                parts.Add("Sem gravações sem alteração");
             }
 
             return string.Join(" · ", parts);
@@ -305,6 +316,8 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     partial void OnSelectedOriginIndexChanged(int value) => ApplyChangeFilter();
 
     partial void OnChangeFilterTextChanged(string value) => ApplyChangeFilter();
+
+    partial void OnShowSavedWithoutChangeChanged(bool value) => ApplyChangeFilter();
 
     partial void OnUseCutoffChanged(bool value) => OnCutoffChanged();
 
@@ -856,7 +869,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         var text = ChangeFilterText.Trim();
 
         // O corte vale também para as pendências (data de gravação do arquivo); sem data, a linha fica.
-        var items = _data.Changes
+        var matching = _data.Changes
             .Where(c => c.Origin == ChangeOrigin.Pending || since is null || c.Date >= since)
             .Where(c => cutoff is null || c.Date is null || c.Date >= cutoff)
             .Where(c => SelectedOriginIndex switch
@@ -867,17 +880,24 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             })
             .Where(c => schema is null || c.Schema.Split(", ").Contains(schema, StringComparer.OrdinalIgnoreCase))
             .Where(c => text.Length == 0 || c.MatchesText(text))
+            .ToList();
+        var items = matching
+            .Where(c => ShowSavedWithoutChange || !c.IsSavedWithoutChange)
             .OrderBy(c => c.Origin == ChangeOrigin.Pending ? 0 : 1)
             .ThenByDescending(c => c.Date ?? DateTime.MinValue)
             .ThenBy(c => c.ArtifactName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        var savedShown = items.Count(c => c.IsSavedWithoutChange);
+        var savedHidden = matching.Count - items.Count;
         Changes.Reset(items);
         ChangeCountText = $"{items.Count} alteração(ões): " +
                           $"{items.Count(c => c.Origin == ChangeOrigin.Pending)} pendente(s) de commit, " +
                           $"{items.Count(c => c.Origin == ChangeOrigin.Commit)} em commits, " +
                           $"{items.Count(c => c.Origin == ChangeOrigin.Senior)} registrada(s) pelo Senior" +
-                          (cutoff is null ? "" : $" - depois de {DisplayFormat.Date(cutoff)}");
+                          (savedShown > 0 ? $", {savedShown} gravação(ões) sem alteração" : "") +
+                          (cutoff is null ? "" : $" - depois de {DisplayFormat.Date(cutoff)}") +
+                          (savedHidden > 0 ? $" - {savedHidden} gravação(ões) sem alteração oculta(s)" : "");
     }
 
     private void LoadCutoff(IAppSettings settings)
@@ -929,7 +949,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         {
             ChangeDiff.ShowText("", $"{change.Files.Count} arquivo(s) neste commit; a diferença não é mostrada para não pesar. " +
                                     "Abra o artefato para ver a diferença dele.\n\n" +
-                                    string.Join("\n", change.Files.Select(f => $"{SeniorAuditTexts.StatusText(f.Status),-9} {f.Path}")));
+                                    string.Join("\n", SeniorAuditTexts.HistoryLast(change.Files).Select(f => $"{SeniorAuditTexts.StatusText(f.Status),-9} {f.Path}")));
         }
         else
         {
