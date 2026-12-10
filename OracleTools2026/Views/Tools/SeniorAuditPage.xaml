@@ -27,6 +27,42 @@
             <Setter Property="VerticalAlignment" Value="Stretch" />
             <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
         </Style>
+
+        <!-- Painel da linha selecionada em "Alterações recentes": últimas gravações no Senior antes da alteração.
+             As já registradas por um commit anterior do artefato ficam pálidas. Um template fixo (e não um
+             seletor): o TableView escolhe o template do seletor ao montar a linha, quando o item ainda é nulo.
+             Nas gravações sem alteração a tabela nem mostra os detalhes (ViewModel.ShowChangeDetails). -->
+        <DataTemplate x:Key="ChangeDetailsTemplate" x:DataType="vm:ChangeItem">
+            <StackPanel Margin="40,6,16,10" Spacing="4"
+                        Visibility="{x:Bind ui:BindingHelpers.CollapsedWhen(IsSavedWithoutChange)}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE81C;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Últimas gravações no Senior antes desta alteração" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(HasSeniorEntries)}" />
+                    <TextBlock Text="Nenhuma gravação no Senior registrada antes desta alteração" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                               Visibility="{x:Bind ui:BindingHelpers.CollapsedWhen(HasSeniorEntries)}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{x:Bind SeniorEntries}" IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HistoryEntryItem">
+                            <Grid ColumnSpacing="16" Opacity="{x:Bind ui:BindingHelpers.FadedWhen(IsEarlier)}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind DateText}" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind User}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind CompactDetail}" TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTip="{x:Bind Detail}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
     </views:ToolPage.Resources>
 
     <Grid>
@@ -284,7 +320,7 @@
             </Grid>
         </Grid>
 
-        <!-- Alterações recentes: Git (commits e pendências) e historico.yaml -->
+        <!-- Alterações recentes: Git (commits e pendências), com as gravações do Senior no detalhe da linha -->
         <Grid x:Name="ChangesPanel" Grid.Row="4" Margin="24,0,24,12" RowSpacing="8" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -308,7 +344,6 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="180" />
                         <ColumnDefinition Width="180" />
-                        <ColumnDefinition Width="220" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -322,15 +357,12 @@
                     <ComboBox Grid.Column="1" Header="Schema" HorizontalAlignment="Stretch"
                               ItemsSource="{x:Bind ViewModel.Schemas}"
                               SelectedItem="{x:Bind ViewModel.SelectedSchema, Mode=TwoWay}" />
-                    <ComboBox Grid.Column="2" Header="Origem" HorizontalAlignment="Stretch"
-                              ItemsSource="{x:Bind vm:SeniorAuditViewModel.OriginOptions}"
-                              SelectedIndex="{x:Bind ViewModel.SelectedOriginIndex, Mode=TwoWay}"
-                              ToolTipService.ToolTip="Git: o que mudou no conteúdo entre as extrações. Senior: quem gravou e quando, segundo o próprio Senior (historico.yaml)." />
-                    <TextBox Grid.Column="3" Header="Filtrar" PlaceholderText="Artefato, usuário, mensagem ou commit"
-                             Text="{x:Bind ViewModel.ChangeFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="32">
+                    <TextBox Grid.Column="2" Header="Filtrar" PlaceholderText="Artefato, usuário, mensagem ou commit"
+                             Text="{x:Bind ViewModel.ChangeFilterText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTipService.ToolTip="Procura também nas gravações do Senior mostradas no detalhe de cada linha" />
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="32">
                         <StackPanel Orientation="Horizontal" Spacing="12"
-                                    ToolTipService.ToolTip="Mostra só as alterações feitas depois desta data e hora (commits, gravações do Senior e arquivos sem commit). Não afeta as abas Última extração e Artefatos.">
+                                    ToolTipService.ToolTip="Mostra só as alterações feitas depois desta data e hora (commits e arquivos sem commit). Não afeta as abas Última extração e Artefatos.">
                             <CheckBox Content="Só depois de" VerticalAlignment="Center" MinWidth="0"
                                       IsChecked="{x:Bind ViewModel.UseCutoff, Mode=TwoWay}" />
                             <CalendarDatePicker VerticalAlignment="Center" DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}"
@@ -360,6 +392,9 @@
             <controls:ToolTableView x:Name="ChangesTable" Grid.Row="2"
                                     Style="{StaticResource ToolTableViewStyle}"
                                     ItemsSource="{x:Bind ViewModel.Changes.Items}"
+                                    RowDetailsVisibilityMode="{x:Bind ui:BindingHelpers.DetailsWhenSelected(ViewModel.ShowChangeDetails), Mode=OneWay}"
+                                    RowDetailsTemplate="{StaticResource ChangeDetailsTemplate}"
+                                    AreRowDetailsFrozen="True"
                                     DoubleTapped="ChangesTable_DoubleTapped">
                 <controls:ToolTableView.RowContextFlyout>
                     <MenuFlyout />
@@ -372,7 +407,6 @@
                 </controls:ToolTableView.ConditionalCellStyles>
                 <controls:ToolTableView.Columns>
                     <tv:TableViewTextColumn Header="Data" Binding="{Binding DateText}" SortMemberPath="Date" />
-                    <tv:TableViewTextColumn Header="Origem" Binding="{Binding OriginText}" />
                     <tv:TableViewTextColumn Header="Ação" Binding="{Binding Action}" />
                     <tv:TableViewTextColumn Header="Schema" Binding="{Binding Schema}" />
                     <tv:TableViewTextColumn Header="Tipo" Binding="{Binding KindText}" />
@@ -388,12 +422,9 @@
             <Grid Grid.Row="4" RowSpacing="6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="{x:Bind ViewModel.ChangeDetailTitle, Mode=OneWay}"
-                           Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12"
+                <StackPanel Orientation="Horizontal" Spacing="12"
                             Visibility="{x:Bind ui:BindingHelpers.VisibleWhen(ViewModel.ChangeDiff.HasFiles), Mode=OneWay}">
                     <ComboBox MinWidth="280" PlaceholderText="Arquivo"
                               ItemsSource="{x:Bind ViewModel.ChangeDiff.Files}"
@@ -406,7 +437,7 @@
                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     </StackPanel>
                 </StackPanel>
-                <controls:CodeView Grid.Row="2" Document="{x:Bind ViewModel.ChangeDiff.Document, Mode=OneWay}" />
+                <controls:CodeView Grid.Row="1" Document="{x:Bind ViewModel.ChangeDiff.Document, Mode=OneWay}" />
             </Grid>
         </Grid>
 

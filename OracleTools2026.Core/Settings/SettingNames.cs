@@ -14,6 +14,7 @@ public static class SettingNames
     public const string SeniorArtifactsFolder = "PastaArtefatosSenior";
     public const string SeniorAuditUseCutoff = "UsarCorteAuditoriaSenior";
     public const string SeniorAuditCutoff = "DataCorteAuditoriaSenior";
+    public const string SeniorAuditShowSavedWithoutChange = "MostrarGravacoesSemAlteracaoAuditoriaSenior";
 
     private static readonly Dictionary<string, string> FriendlyNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -29,6 +30,7 @@ public static class SettingNames
         [SeniorArtifactsFolder] = "Pasta do repositório de artefatos Senior (auditoria)",
         [SeniorAuditUseCutoff] = "Usar a data de corte nas alterações recentes da auditoria Senior",
         [SeniorAuditCutoff] = "Data e hora de corte das alterações recentes da auditoria Senior",
+        [SeniorAuditShowSavedWithoutChange] = "Mostrar gravações sem alteração nas alterações recentes da auditoria Senior",
         ["ConexoesFTPSalvas"] = "Conexões FTP salvas encriptadas",
         ["ConexoesSVNSalvas"] = "Conexões SVN salvas encriptadas",
         ["CaminhoExeTortoiseSVN"] = "Caminho do executável do Tortoise SVN",
@@ -41,7 +43,8 @@ public static class SettingNames
     {
         IncludeHeaderOnDdlExtraction,
         InlineCompileErrorsOnDdlExtraction,
-        SeniorAuditUseCutoff
+        SeniorAuditUseCutoff,
+        SeniorAuditShowSavedWithoutChange
     };
 
     public static bool IsFlag(string name) => Flags.Contains(name);

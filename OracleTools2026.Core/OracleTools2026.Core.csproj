@@ -16,9 +16,9 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
-    <PackageReference Include="System.DirectoryServices" Version="11.0.0" />
+    <PackageReference Include="System.DirectoryServices" Version="11.0.1" />
     <!-- Dependência do Oracle.ManagedDataAccess.Core; a versão 8.0.1 tem vulnerabilidades conhecidas. -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 
 </Project>

@@ -42,7 +42,7 @@ public sealed partial class FileDiffViewModel(GitClient git, Action<string> show
         }
     }
 
-    // Conteúdo que não é uma diferença do Git (ex.: registro do historico.yaml): só o texto.
+    // Conteúdo que não é uma diferença do Git (ex.: os arquivos de um commit em lote): só o texto.
     public void ShowText(string fileName, string text)
     {
         _load.Cancel();

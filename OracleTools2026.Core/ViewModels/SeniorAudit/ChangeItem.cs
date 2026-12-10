@@ -4,8 +4,8 @@ using OracleTools2026.Models.Senior.Audit;
 
 namespace OracleTools2026.ViewModels.SeniorAudit;
 
-// Linha de "Alterações recentes": uma pendência (git status), um artefato alterado num commit ou uma
-// gravação registrada pelo próprio Senior (historico.yaml).
+// Linha de "Alterações recentes": uma pendência (git status) ou um artefato alterado num commit, com as
+// últimas gravações registradas pelo próprio Senior (historico.yaml) antes dela.
 public sealed class ChangeItem
 {
     public required ChangeOrigin Origin { get; init; }
@@ -30,23 +30,18 @@ public sealed class ChangeItem
 
     public IReadOnlyList<GitFileChange> Files { get; init; } = [];
 
-    public SeniorHistory? History { get; init; }
+    // Gravações no Senior anteriores à alteração, da mais recente para a mais antiga.
+    public IReadOnlyList<HistoryEntryItem> SeniorEntries { get; init; } = [];
 
-    public SeniorHistoryEntry? Entry { get; init; }
+    public bool HasSeniorEntries => SeniorEntries.Count > 0;
 
     // Commit com muitos artefatos (ex.: a carga inicial), mostrado numa linha só.
     public bool IsBulk { get; init; }
 
     public string DateText => DisplayFormat.Date(Date);
 
-    public string OriginText => Origin switch
-    {
-        ChangeOrigin.Pending => "Pendente (sem commit)",
-        ChangeOrigin.Commit => "Commit",
-        _ => "Senior"
-    };
-
-    public string CommitText => Commit?.ShortSha ?? "";
+    // Sem a coluna Origem, a pendência se identifica aqui (além da cor).
+    public string CommitText => Commit?.ShortSha ?? (Origin == ChangeOrigin.Pending ? "sem commit" : "");
 
     public bool IsRemoved => Action == "Removido";
 
@@ -59,5 +54,7 @@ public sealed class ChangeItem
         User.Contains(text, StringComparison.OrdinalIgnoreCase) ||
         Detail.Contains(text, StringComparison.OrdinalIgnoreCase) ||
         KindText.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-        CommitText.StartsWith(text, StringComparison.OrdinalIgnoreCase);
+        CommitText.StartsWith(text, StringComparison.OrdinalIgnoreCase) ||
+        SeniorEntries.Any(e => e.User.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                               e.Detail.Contains(text, StringComparison.OrdinalIgnoreCase));
 }

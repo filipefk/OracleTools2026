@@ -22,14 +22,10 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     private const int MaxContentMatches = 2000;
     private const int AutoExpandLimit = 150;
     private const int MaxListedErrors = 5;
+    private const int SeniorEntriesPerChange = 3;
     private const long MaxFileLength = 4 * 1024 * 1024;
-    private const string NoChangeSelectedText = "Selecione uma alteração para ver o que mudou.";
     private const string SummaryStartFormat = "dd/MM/yyyy HH:mm:ss";
     private const string CutoffSettingFormat = "yyyy-MM-dd HH:mm";
-
-    // A observação das regras repete a descrição em todas as linhas; aparece só no detalhe.
-    private static readonly HashSet<string> ChangeDetailSkippedKeys =
-        new(StringComparer.OrdinalIgnoreCase) { "data", "usuario", "codigo_usuario", "observacao" };
 
     private static readonly (string Prefix, SeniorArtifactKind Kind)[] ReportItemPrefixes =
     [
@@ -83,11 +79,10 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         SelectedSchema = AllSchemas;
         SelectedPeriodIndex = 1;
         ChangeFilterText = "";
-        ShowSavedWithoutChange = true;
+        ShowSavedWithoutChange = settings.GetFlag(SettingNames.SeniorAuditShowSavedWithoutChange);
         LoadCutoff(settings);
         IsChangeFilterExpanded = true;
         ChangeCountText = "";
-        ChangeDetailTitle = NoChangeSelectedText;
         ArtifactNodes = [];
         SearchText = "";
         ArtifactCountText = "";
@@ -140,9 +135,6 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
     public static IReadOnlyList<string> PeriodOptions { get; } =
         ["Últimos 7 dias", "Últimos 30 dias", "Últimos 90 dias", "Último ano", "Tudo"];
 
-    public static IReadOnlyList<string> OriginOptions { get; } =
-        ["Git e Senior", "Git (commits e pendências)", "Senior (historico.yaml)"];
-
     [ObservableProperty]
     public partial string RepositoryFolder { get; set; }
 
@@ -189,16 +181,17 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
-    public partial int SelectedOriginIndex { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial string ChangeFilterText { get; set; }
 
-    // Commits/pendências em que só o historico.yaml mudou. Não é gravado no registro: abre sempre marcado.
+    // Commits/pendências em que só o historico.yaml mudou. Gravado no registro; sem a chave, abre desmarcado.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChangeFilterSummary))]
     public partial bool ShowSavedWithoutChange { get; set; }
+
+    // Painel de detalhes da linha selecionada (últimas gravações no Senior): não aparece nas gravações sem
+    // alteração. A página troca o modo de detalhes da tabela, senão sobraria a área vazia do TableView.
+    [ObservableProperty]
+    public partial bool ShowChangeDetails { get; set; }
 
     // Corte: as alterações recentes mostram só o que aconteceu depois desta data e hora (ex.: ignora
     // extrações e ajustes feitos antes). As outras abas não usam o corte.
@@ -227,8 +220,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             List<string> parts =
             [
                 PeriodOptions[Math.Clamp(SelectedPeriodIndex, 0, PeriodOptions.Count - 1)],
-                SelectedSchema is null or AllSchemas ? "Todos os schemas" : $"Schema {SelectedSchema}",
-                OriginOptions[Math.Clamp(SelectedOriginIndex, 0, OriginOptions.Count - 1)]
+                SelectedSchema is null or AllSchemas ? "Todos os schemas" : $"Schema {SelectedSchema}"
             ];
             if (Cutoff is { } cutoff)
             {
@@ -251,9 +243,6 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     [ObservableProperty]
     public partial string ChangeCountText { get; private set; }
-
-    [ObservableProperty]
-    public partial string ChangeDetailTitle { get; private set; }
 
     public FileDiffViewModel ChangeDiff { get; }
 
@@ -313,11 +302,13 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     partial void OnSelectedPeriodIndexChanged(int value) => ApplyChangeFilter();
 
-    partial void OnSelectedOriginIndexChanged(int value) => ApplyChangeFilter();
-
     partial void OnChangeFilterTextChanged(string value) => ApplyChangeFilter();
 
-    partial void OnShowSavedWithoutChangeChanged(bool value) => ApplyChangeFilter();
+    partial void OnShowSavedWithoutChangeChanged(bool value)
+    {
+        _settings.SetFlag(SettingNames.SeniorAuditShowSavedWithoutChange, value);
+        ApplyChangeFilter();
+    }
 
     partial void OnUseCutoffChanged(bool value) => OnCutoffChanged();
 
@@ -669,16 +660,11 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
                 .Where(c => c.Files.Count > 0)
         ];
 
+        // Data do commit anterior de cada artefato: os commits são percorridos do mais antigo para o mais
+        // recente (o log vem do mais recente), e as pendências usam o último commit.
         var changes = new List<ChangeItem>();
-        foreach (var group in pending.GroupBy(p => ArtifactKey(index, p.Path), StringComparer.OrdinalIgnoreCase))
-        {
-            var files = group.ToList();
-            var date = files.Select(f => pendingDates.TryGetValue(f.Path, out var d) ? d : (DateTime?)null).Max();
-            changes.Add(CreateGitChange(ChangeOrigin.Pending, null, index.FindByFile(files[0].Path), files, date, "",
-                "Ainda sem commit"));
-        }
-
-        foreach (var commit in commits)
+        var lastCommitDates = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        foreach (var commit in commits.Reverse())
         {
             var groups = commit.Files.GroupBy(f => ArtifactKey(index, f.Path), StringComparer.OrdinalIgnoreCase).ToList();
             if (groups.Count > BulkCommitArtifacts)
@@ -701,44 +687,60 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
                     Files = commit.Files,
                     IsBulk = true
                 });
-                continue;
+            }
+            else
+            {
+                foreach (var group in groups)
+                {
+                    var files = group.ToList();
+                    var artifact = index.FindByFile(files[0].Path);
+                    var entries = SeniorEntriesBefore(histories, artifact, commit.Date, lastCommitDates.GetValueOrDefault(group.Key));
+                    changes.Add(CreateGitChange(ChangeOrigin.Commit, commit, artifact, files, commit.Date, entries,
+                        commit.Author, commit.Subject));
+                }
             }
 
             foreach (var group in groups)
             {
-                var files = group.ToList();
-                changes.Add(CreateGitChange(ChangeOrigin.Commit, commit, index.FindByFile(files[0].Path), files, commit.Date,
-                    commit.Author, commit.Subject));
+                lastCommitDates[group.Key] = commit.Date;
             }
         }
 
-        foreach (var (id, history) in histories)
+        foreach (var group in pending.GroupBy(p => ArtifactKey(index, p.Path), StringComparer.OrdinalIgnoreCase))
         {
-            var artifact = index.Find(id);
-            foreach (var entry in history.Entries)
-            {
-                changes.Add(new ChangeItem
-                {
-                    Origin = ChangeOrigin.Senior,
-                    Date = entry.Date,
-                    Schema = artifact?.Schema ?? "",
-                    KindText = artifact is null ? "" : SeniorAuditTexts.KindText(artifact.Kind),
-                    ArtifactName = artifact?.FullName ?? id,
-                    Action = "Gravação no Senior",
-                    User = entry.User,
-                    Detail = HistoryEntryItem.FieldsText(entry, ChangeDetailSkippedKeys),
-                    Artifact = artifact,
-                    History = history,
-                    Entry = entry
-                });
-            }
+            var files = group.ToList();
+            var artifact = index.FindByFile(files[0].Path);
+            var date = files.Select(f => pendingDates.TryGetValue(f.Path, out var d) ? d : (DateTime?)null).Max();
+            var entries = SeniorEntriesBefore(histories, artifact, date, lastCommitDates.GetValueOrDefault(group.Key));
+            changes.Add(CreateGitChange(ChangeOrigin.Pending, null, artifact, files, date, entries, "", "Ainda sem commit"));
         }
 
         return changes;
     }
 
+    // As últimas gravações do Senior anteriores à alteração (sem data: as últimas), da mais recente para a
+    // mais antiga. As anteriores ao commit anterior do artefato já foram registradas por ele.
+    private static List<HistoryEntryItem> SeniorEntriesBefore(IReadOnlyDictionary<string, SeniorHistory> histories,
+        SeniorArtifact? artifact, DateTime? limit, DateTime previousCommit)
+    {
+        if (artifact is null || histories.GetValueOrDefault(artifact.Id) is not { } history)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. history.Entries
+                .Where(e => limit is null || e.Date < limit)
+                .OrderByDescending(e => e.Date ?? DateTime.MinValue)
+                .Take(SeniorEntriesPerChange)
+                .Select(e => new HistoryEntryItem(e, previousCommit != default && e.Date < previousCommit))
+        ];
+    }
+
     private static ChangeItem CreateGitChange(ChangeOrigin origin, GitCommit? commit, SeniorArtifact? artifact,
-        IReadOnlyList<GitFileChange> files, DateTime? date, string user, string subject) =>
+        IReadOnlyList<GitFileChange> files, DateTime? date, IReadOnlyList<HistoryEntryItem> entries, string author,
+        string subject) =>
         new()
         {
             Origin = origin,
@@ -747,11 +749,13 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             KindText = artifact is null ? "Repositório" : SeniorAuditTexts.KindText(artifact.Kind),
             ArtifactName = artifact?.FullName ?? files[0].Path,
             Action = SeniorAuditTexts.ActionText(files),
-            User = user,
+            // O autor do commit costuma ser a rotina de extração; quem importa é quem gravou no Senior.
+            User = entries.Count > 0 ? entries[0].User : author,
             Detail = $"{subject}: {SeniorAuditTexts.FilesText(files)}",
             Artifact = artifact,
             Commit = commit,
-            Files = files
+            Files = files,
+            SeniorEntries = entries
         };
 
     // Arquivos que não são artefatos (README, .gitignore...) ficam agrupados pelo próprio caminho.
@@ -872,12 +876,6 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         var matching = _data.Changes
             .Where(c => c.Origin == ChangeOrigin.Pending || since is null || c.Date >= since)
             .Where(c => cutoff is null || c.Date is null || c.Date >= cutoff)
-            .Where(c => SelectedOriginIndex switch
-            {
-                1 => c.Origin != ChangeOrigin.Senior,
-                2 => c.Origin == ChangeOrigin.Senior,
-                _ => true
-            })
             .Where(c => schema is null || c.Schema.Split(", ").Contains(schema, StringComparer.OrdinalIgnoreCase))
             .Where(c => text.Length == 0 || c.MatchesText(text))
             .ToList();
@@ -893,8 +891,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         Changes.Reset(items);
         ChangeCountText = $"{items.Count} alteração(ões): " +
                           $"{items.Count(c => c.Origin == ChangeOrigin.Pending)} pendente(s) de commit, " +
-                          $"{items.Count(c => c.Origin == ChangeOrigin.Commit)} em commits, " +
-                          $"{items.Count(c => c.Origin == ChangeOrigin.Senior)} registrada(s) pelo Senior" +
+                          $"{items.Count(c => c.Origin == ChangeOrigin.Commit)} em commits" +
                           (savedShown > 0 ? $", {savedShown} gravação(ões) sem alteração" : "") +
                           (cutoff is null ? "" : $" - depois de {DisplayFormat.Date(cutoff)}") +
                           (savedHidden > 0 ? $" - {savedHidden} gravação(ões) sem alteração oculta(s)" : "");
@@ -931,21 +928,14 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
 
     private void ShowChange(ChangeItem? change)
     {
+        ShowChangeDetails = change is { IsSavedWithoutChange: false };
         if (change is null || _data is null)
         {
-            ChangeDetailTitle = NoChangeSelectedText;
             ChangeDiff.Clear();
             return;
         }
 
-        ChangeDetailTitle = $"{change.OriginText}{(change.CommitText.Length > 0 ? " " + change.CommitText : "")} - " +
-                            $"{change.KindText} {change.ArtifactName}".Trim();
-
-        if (change is { History: { } history, Entry: { } entry })
-        {
-            ChangeDiff.ShowText("historico.yaml", EntryText(history, entry));
-        }
-        else if (change.IsBulk)
+        if (change.IsBulk)
         {
             ChangeDiff.ShowText("", $"{change.Files.Count} arquivo(s) neste commit; a diferença não é mostrada para não pesar. " +
                                     "Abra o artefato para ver a diferença dele.\n\n" +
@@ -955,18 +945,6 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         {
             ShowDiff(ChangeDiff, change.Commit, change.Files);
         }
-    }
-
-    // Registro do historico.yaml: identificação do artefato e todos os campos da linha.
-    private static string EntryText(SeniorHistory history, SeniorHistoryEntry entry)
-    {
-        var lines = new List<string>
-        {
-            $"# {history.RelativeFile}",
-            "# Gravação registrada pelo próprio Senior (não é uma diferença de conteúdo vista pelo Git)"
-        };
-        lines.AddRange(history.Header.Concat(entry.Fields).Select(f => $"{f.Key}: {f.Value}"));
-        return string.Join("\n", lines);
     }
 
     private void ShowCommitDiff(FileDiffViewModel target, CommitItem? item)
