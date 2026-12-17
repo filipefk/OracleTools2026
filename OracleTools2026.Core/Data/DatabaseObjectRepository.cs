@@ -14,6 +14,9 @@ public sealed class DatabaseObjectRepository(IOracleSession session)
         CASE OBJECT_TYPE WHEN 'PACKAGE BODY' THEN 'PACKAGE' WHEN 'TYPE BODY' THEN 'TYPE' ELSE OBJECT_TYPE END
         """;
 
+    // Data da última alteração do objeto agrupado (spec + body); o job usa a criação.
+    private const string LastChangeTime = "CASE WHEN MIN(OBJECT_TYPE) = 'JOB' THEN MIN(CREATED) ELSE MAX(LAST_DDL_TIME) END";
+
     private const string RecentlyCompiledExcludedTypes =
         "'TABLE', 'TABLE PARTITION', 'TABLE SUBPARTITION', 'SYNONYM', 'INDEX', 'INDEX PARTITION', " +
         "'LOB PARTITION', 'DIRECTORY', 'QUEUE', 'TYPE', 'TYPE BODY', 'LOB'";
@@ -24,7 +27,10 @@ public sealed class DatabaseObjectRepository(IOracleSession session)
         return await GetServerInfoAsync(connection, session.Current!.DataSourceDisplay, cancellationToken);
     }
 
-    internal static async Task<string> GetServerInfoAsync(OracleConnection connection, string dataSource, CancellationToken cancellationToken)
+    internal static Task<string> GetServerInfoAsync(OracleConnection connection, string dataSource, CancellationToken cancellationToken) =>
+        GetServerInfoAsync(connection, dataSource, includeDate: true, cancellationToken);
+
+    internal static async Task<string> GetServerInfoAsync(OracleConnection connection, string dataSource, bool includeDate, CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT TO_CHAR(SYSDATE, 'DD/MM/YY HH24:MI:SS'),
@@ -41,8 +47,9 @@ public sealed class DatabaseObjectRepository(IOracleSession session)
             return "";
         }
 
-        return $"{reader.GetString(0)} - Host: {reader.GetStringOrEmpty(1)} - Instance: {reader.GetStringOrEmpty(2)} " +
-               $"- User: {reader.GetStringOrEmpty(3)} - Alias: {dataSource}";
+        var server = $"Host: {reader.GetStringOrEmpty(1)} - Instance: {reader.GetStringOrEmpty(2)} " +
+                     $"- User: {reader.GetStringOrEmpty(3)} - Alias: {dataSource}";
+        return includeDate ? $"{reader.GetString(0)} - {server}" : server;
     }
 
     public async Task<IReadOnlyList<DatabaseProperty>> GetDatabaseDetailsAsync(CancellationToken cancellationToken = default)
@@ -227,13 +234,22 @@ public sealed class DatabaseObjectRepository(IOracleSession session)
         return owners;
     }
 
-    public async Task<IReadOnlyList<DatabaseObject>> SearchAsync(string? owner, string? type, string? name, CancellationToken cancellationToken = default)
+    // compiledAfter: só os objetos alterados a partir dessa data e hora (do servidor), como em Últimas compilações.
+    public async Task<IReadOnlyList<DatabaseObject>> SearchAsync(string? owner, string? type, string? name, DateTime? compiledAfter,
+        CancellationToken cancellationToken = default)
     {
         var where = new StringBuilder($"OBJECT_TYPE IN ({ToSqlList(SupportedTypes.Concat(["PACKAGE BODY", "TYPE BODY"]))})");
         var parameters = new List<(string, object?)>();
         AppendFilters(where, parameters, owner, type, name);
 
-        return await QueryObjectsAsync(where.ToString(), having: null, orderBy: "OWNER, OBJECT_TYPE, OBJECT_NAME", parameters, cancellationToken);
+        string? having = null;
+        if (compiledAfter is { } after)
+        {
+            having = $"{LastChangeTime} >= :compiledAfter";
+            parameters.Add(("compiledAfter", after));
+        }
+
+        return await QueryObjectsAsync(where.ToString(), having, orderBy: "OWNER, OBJECT_TYPE, OBJECT_NAME", parameters, cancellationToken);
     }
 
     private static void AppendFilters(StringBuilder where, List<(string, object?)> parameters, string? owner, string? type, string? name)
@@ -260,7 +276,7 @@ public sealed class DatabaseObjectRepository(IOracleSession session)
     public async Task<IReadOnlyList<DatabaseObject>> GetRecentlyCompiledAsync(int days, CancellationToken cancellationToken = default)
     {
         var where = $"OBJECT_TYPE NOT IN ({RecentlyCompiledExcludedTypes})";
-        const string having = "CASE WHEN MIN(OBJECT_TYPE) = 'JOB' THEN MIN(CREATED) ELSE MAX(LAST_DDL_TIME) END > SYSDATE - :days";
+        const string having = $"{LastChangeTime} > SYSDATE - :days";
 
         return await QueryObjectsAsync(where, having, "LAST_DDL_TIME DESC, OWNER, OBJECT_NAME", [("days", days)], cancellationToken);
     }

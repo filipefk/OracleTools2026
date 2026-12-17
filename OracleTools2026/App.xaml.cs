@@ -121,6 +121,8 @@ public partial class App : Application
         services.AddSingleton<SeniorRuleDecoder>();
         services.AddSingleton<SeniorDependencyScanner>();
         services.AddSingleton<DdlOutputService>();
+        services.AddSingleton<DdlExtractionReportWriter>();
+        services.AddSingleton<DdlExtractionReportReader>();
         services.AddSingleton<SeniorExportWriter>();
         services.AddSingleton<SeniorExportReportWriter>();
         services.AddSingleton<SeniorExportReportReader>();

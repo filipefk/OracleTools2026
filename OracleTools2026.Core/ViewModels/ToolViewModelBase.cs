@@ -297,6 +297,8 @@ public abstract partial class ToolViewModelBase : ObservableObject
 
     protected Task<bool> AskAsync(string message) => Host.AskAsync(ToolTitle, message);
 
+    protected Task<bool> AskWithCopyAsync(string message, string copyText) => Host.AskWithCopyAsync(ToolTitle, message, copyText);
+
     protected Task ShowMessageAsync(string title, string message) => Host.ShowMessageAsync(title, message);
 
     // Avisos não bloqueantes, mostrados numa InfoBar da tela.
@@ -307,6 +309,20 @@ public abstract partial class ToolViewModelBase : ObservableObject
     protected void ShowWarning(string message) => ShowNotice(NoticeKind.Warning, message);
 
     protected void ShowError(string message) => ShowNotice(NoticeKind.Error, message);
+
+    // Resultado parcial de uma operação interrompida: se o RunAsync já mostrou um erro, acrescenta ao erro
+    // (para não escondê-lo); senão, mostra como aviso.
+    protected void ShowInterrupted(string message)
+    {
+        if (IsNoticeOpen && NoticeKind == NoticeKind.Error)
+        {
+            ShowError($"{NoticeMessage}\n{message}");
+        }
+        else
+        {
+            ShowWarning(message);
+        }
+    }
 
     protected void HideNotice() => IsNoticeOpen = false;
 

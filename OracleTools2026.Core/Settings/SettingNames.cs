@@ -8,6 +8,7 @@ public static class SettingNames
     public const string DefaultOutputFolder = "PastaPadraoSalvarArquivos";
     public const string IncludeHeaderOnDdlExtraction = "ColocarCabecalhoAoExtrairDDL";
     public const string InlineCompileErrorsOnDdlExtraction = "ColocarMensagemErroNaLinhaAoExtrairDDL";
+    public const string GitModeOnDdlExtraction = "PastaVersionadaGitAoExtrairDDL";
     public const string SavedOracleConnections = "ConexoesORACLE";
     public const string SavedDirectoryConnections = "ConexoesAD";
     public const string UserSearchFilter = "FiltroPesquisaUsuarios";
@@ -24,6 +25,7 @@ public static class SettingNames
         [DefaultOutputFolder] = "Pasta padrão para salvar arquivos ao extrair DDL",
         [IncludeHeaderOnDdlExtraction] = "Colocar cabeçalho ao extrair DDL",
         [InlineCompileErrorsOnDdlExtraction] = "Colocar mensagem de erro na linha ao extrair DDL",
+        [GitModeOnDdlExtraction] = "Tratar a pasta como versionada pelo git ao extrair DDL",
         [SavedOracleConnections] = "Conexões de banco ORACLE salvas encriptadas",
         [SavedDirectoryConnections] = "Conexões do Active Directory salvas encriptadas",
         [UserSearchFilter] = "Filtro SQL padrão para pesquisa de usuários",
@@ -43,6 +45,7 @@ public static class SettingNames
     {
         IncludeHeaderOnDdlExtraction,
         InlineCompileErrorsOnDdlExtraction,
+        GitModeOnDdlExtraction,
         SeniorAuditUseCutoff,
         SeniorAuditShowSavedWithoutChange
     };

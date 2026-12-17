@@ -6,6 +6,8 @@ namespace OracleTools2026.Presentation;
 public interface IToolHost
 {
     Task<bool> AskAsync(string title, string message);
+    // Pergunta com um botão "Copiar lista", que copia copyText e mantém o diálogo aberto.
+    Task<bool> AskWithCopyAsync(string title, string message, string copyText);
     Task ShowMessageAsync(string title, string message);
     Task<bool> ShowLoginAsync();
     Task<DirectoryConnection?> ShowDirectoryLoginAsync(DirectoryConnection? current);

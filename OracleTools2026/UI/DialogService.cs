@@ -45,6 +45,29 @@ public static class DialogService
         return await ShowAsync(window, dialog) == ContentDialogResult.Primary;
     }
 
+    // O "Copiar lista" não fecha o diálogo: copia e muda o texto do botão para confirmar.
+    public static async Task<bool> AskWithCopyAsync(Window window, string title, string message, string copyText)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = CreateMessageContent(message),
+            PrimaryButtonText = "Sim",
+            SecondaryButtonText = "Copiar lista",
+            CloseButtonText = "Não",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        dialog.SecondaryButtonClick += (sender, args) =>
+        {
+            args.Cancel = true;
+            new ClipboardService().SetText(copyText);
+            sender.SecondaryButtonText = "Lista copiada";
+        };
+
+        return await ShowAsync(window, dialog) == ContentDialogResult.Primary;
+    }
+
     public static async Task ShowMessageAsync(Window window, string title, string message)
     {
         var dialog = new ContentDialog

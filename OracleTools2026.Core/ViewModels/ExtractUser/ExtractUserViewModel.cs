@@ -213,47 +213,76 @@ public sealed partial class ExtractUserViewModel : ToolViewModelBase
         }
 
         var destination = Destination;
-        IReadOnlyList<UserScriptResult> results = [];
-        var completed = await RunAsync("Extraindo scripts de usuários", async (progress, ct) =>
-            results = await Task.Run(() => _generator.GenerateManyAsync(names, progress, ct), ct));
 
-        if (!completed)
+        // No destino Arquivos cada script é gravado assim que é gerado: só ficam na memória o contador e os
+        // erros. Editor e área de transferência precisam do texto de todos para juntar no fim.
+        var combined = new List<UserScriptResult>();
+        var failures = new List<string>();
+        var saved = 0;
+        async Task HandleAsync(UserScriptResult result, CancellationToken ct)
         {
-            return;
+            if (!result.Succeeded)
+            {
+                failures.Add(result.Error!);
+            }
+            else if (folder is null)
+            {
+                combined.Add(result);
+            }
+            else
+            {
+                try
+                {
+                    await _output.SaveUserScriptAsync(folder, result, ct);
+                    saved++;
+                }
+                catch (Exception ex) when (DdlOutputService.IsWriteError(ex))
+                {
+                    failures.Add($"Usuário {result.UserName}: erro ao gravar o arquivo: {ex.Message}");
+                }
+            }
         }
 
-        var succeeded = results.Where(r => r.Succeeded).ToList();
-        var failures = results.Where(r => !r.Succeeded).ToList();
+        var completed = await RunAsync("Extraindo scripts de usuários", (progress, ct) =>
+            Task.Run(() => _generator.GenerateManyAsync(names, HandleAsync, progress, ct), ct));
 
         try
         {
-            if (succeeded.Count > 0)
+            var usersFolder = folder is null ? null : Path.Combine(folder, DdlOutputService.UserScriptsFolder);
+            if (!completed)
             {
-                if (folder is not null)
+                if (usersFolder is not null && saved > 0)
                 {
-                    await _output.SaveUserScriptsAsync(folder, succeeded);
+                    ShowInterrupted($"Extração interrompida: {saved} usuário(s) já salvo(s) em {usersFolder}.");
+                    _output.OpenFolder(usersFolder);
                 }
-                else if (destination == ExtractionDestination.Clipboard)
+
+                return;
+            }
+
+            var succeeded = folder is null ? combined.Count : saved;
+            if (combined.Count > 0)
+            {
+                if (destination == ExtractionDestination.Clipboard)
                 {
-                    Clipboard.SetText(DdlOutputService.Combine(succeeded));
+                    Clipboard.SetText(DdlOutputService.Combine(combined));
                 }
                 else
                 {
-                    var fileName = succeeded.Count == 1 ? succeeded[0].FileName : $"Usuarios_{DateTime.Now:yyyyMMdd_HHmmss}.sql";
-                    await _output.OpenInEditorAsync(DdlOutputService.Combine(succeeded), fileName);
+                    var fileName = combined.Count == 1 ? combined[0].FileName : $"Usuarios_{DateTime.Now:yyyyMMdd_HHmmss}.sql";
+                    await _output.OpenInEditorAsync(DdlOutputService.Combine(combined), fileName);
                 }
             }
 
             var summary = destination == ExtractionDestination.Clipboard
-                ? $"Script de {succeeded.Count} usuário(s) copiado para a área de transferência."
-                : $"Extraídos {succeeded.Count} usuário(s)!";
+                ? $"Script de {succeeded} usuário(s) copiado para a área de transferência."
+                : $"Extraídos {succeeded} usuário(s)!";
 
             if (failures.Count > 0)
             {
                 if (await AskAsync($"{summary}\n{failures.Count} usuário(s) com erro. Deseja ver as mensagens de erro?"))
                 {
-                    var errors = string.Join("\r\n", failures.Select(f => f.Error));
-                    await _output.OpenInEditorAsync(errors, "ErrosExtracaoUsuarios.txt");
+                    await _output.OpenInEditorAsync(string.Join("\r\n", failures), "ErrosExtracaoUsuarios.txt");
                 }
             }
             else if (destination != ExtractionDestination.Editor)
@@ -261,9 +290,9 @@ public sealed partial class ExtractUserViewModel : ToolViewModelBase
                 ShowSuccess(summary);
             }
 
-            if (folder is not null && succeeded.Count > 0)
+            if (usersFolder is not null && saved > 0)
             {
-                _output.OpenFolder(Path.Combine(folder, "USUARIOS"));
+                _output.OpenFolder(usersFolder);
             }
         }
         catch (Exception ex)

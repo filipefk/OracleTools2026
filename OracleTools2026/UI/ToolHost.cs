@@ -15,6 +15,9 @@ public sealed class ToolHost(Window window) : IToolHost
 
     public Task<bool> AskAsync(string title, string message) => DialogService.AskAsync(Window, title, message);
 
+    public Task<bool> AskWithCopyAsync(string title, string message, string copyText) =>
+        DialogService.AskWithCopyAsync(Window, title, message, copyText);
+
     public Task ShowMessageAsync(string title, string message) => DialogService.ShowMessageAsync(Window, title, message);
 
     public async Task<bool> ShowLoginAsync()

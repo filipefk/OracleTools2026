@@ -19,9 +19,8 @@ public sealed class SeniorExportReportWriter
     public const string SectionPrefix = "Schema ";
 
     private const string SummaryHeader = "Relatório das extrações de artefatos Senior";
+    private const string SummaryDescription = "Resumo da última extração de cada schema. Atualizado a cada extração.";
     private const int LabelWidth = 34;
-
-    private static readonly Encoding SummaryEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     public SeniorExportReportPaths Write(SeniorExportReport report)
     {
@@ -31,7 +30,8 @@ public sealed class SeniorExportReportWriter
         File.WriteAllText(details, BuildDetails(report), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
         var summary = Path.Combine(report.Options.Folder, SummaryFileName);
-        UpdateSummaryFile(summary, report.Options.Owner, BuildSummary(report));
+        SectionedReportFile.Update(summary, SummaryHeader, SummaryDescription, SectionPrefix,
+            new Dictionary<string, string> { [report.Options.Owner] = BuildSummary(report) });
         return new SeniorExportReportPaths(details, summary);
     }
 
@@ -243,67 +243,6 @@ public sealed class SeniorExportReportWriter
         }
 
         return text.ToString();
-    }
-
-    // Troca (ou inclui) a seção do schema e mantém as dos outros schemas como estão, em ordem alfabética,
-    // para que o diff mostre só a seção da extração atual.
-    private static void UpdateSummaryFile(string path, string owner, string section)
-    {
-        var existing = File.Exists(path) ? File.ReadAllText(path) : "";
-        var sections = ReadSections(existing);
-        sections[owner] = section.TrimEnd('\n');
-
-        var text = new StringBuilder();
-        text.Append(SummaryHeader).Append('\n');
-        text.Append(new string('=', SummaryHeader.Length)).Append('\n');
-        text.Append("Resumo da última extração de cada schema. Atualizado a cada extração.").Append('\n');
-        foreach (var (_, body) in sections.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            text.Append('\n').Append(body).Append('\n');
-        }
-
-        var content = text.ToString();
-        if (content != existing)
-        {
-            File.WriteAllText(path, content, SummaryEncoding);
-        }
-    }
-
-    // Seções do arquivo existente, pelo nome do schema: cada uma começa numa linha "Schema <NOME>" seguida de
-    // uma linha de "=" e vai até a próxima.
-    private static Dictionary<string, string> ReadSections(string text)
-    {
-        var sections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var lines = text.ReplaceLineEndings("\n").Split('\n');
-        string? name = null;
-        var current = new List<string>();
-
-        void Flush()
-        {
-            if (name is not null)
-            {
-                sections[name] = string.Join('\n', current).TrimEnd('\n', ' ');
-            }
-        }
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (lines[i].StartsWith(SectionPrefix, StringComparison.Ordinal) &&
-                i + 1 < lines.Length && lines[i + 1].Length > 0 && lines[i + 1].All(c => c == '='))
-            {
-                Flush();
-                name = lines[i][SectionPrefix.Length..].Trim();
-                current = [];
-            }
-
-            if (name is not null)
-            {
-                current.Add(lines[i]);
-            }
-        }
-
-        Flush();
-        return sections;
     }
 
     private static string Labeled(string label, object value) => label.PadRight(LabelWidth) + value;

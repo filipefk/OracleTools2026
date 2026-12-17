@@ -68,13 +68,17 @@
         <!-- Filtros -->
         <Border Grid.Row="2" Margin="24,0,24,8" Style="{StaticResource CardPanelStyle}">
             <ContentControl IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" HorizontalContentAlignment="Stretch">
-                <Grid ColumnSpacing="12">
+                <Grid ColumnSpacing="12" RowSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="240" />
                         <ColumnDefinition Width="200" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="140" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <AutoSuggestBox x:Name="OwnerBox" Header="Owner" PlaceholderText="Todos"
                                     Text="{x:Bind ViewModel.Owner, Mode=TwoWay}"
                                     TextChanged="OwnerBox_TextChanged"
@@ -91,6 +95,20 @@
                                SpinButtonPlacementMode="Compact"
                                ToolTipService.ToolTip="Período de Últimas compilações"
                                Value="{x:Bind ViewModel.Days, Mode=TwoWay}" />
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="12"
+                                ToolTipService.ToolTip="Listar traz só os objetos alterados (LAST_DDL_TIME) a partir desta data e hora do servidor. Na pasta versionada pelo git, usa o início da última extração do owner gravado no relatorio-extracao-ddl.txt">
+                        <CheckBox Content="Compilados após" VerticalAlignment="Center" MinWidth="0"
+                                  IsChecked="{x:Bind ViewModel.UseCompiledAfter, Mode=TwoWay}" />
+                        <CalendarDatePicker VerticalAlignment="Center" DateFormat="{}{day.integer(2)}/{month.integer(2)}/{year.full}"
+                                            IsEnabled="{x:Bind ViewModel.UseCompiledAfter, Mode=OneWay}"
+                                            Date="{x:Bind ViewModel.CompiledAfterDate, Mode=TwoWay}" />
+                        <TimePicker VerticalAlignment="Center" ClockIdentifier="24HourClock" MinuteIncrement="1"
+                                    IsEnabled="{x:Bind ViewModel.UseCompiledAfter, Mode=OneWay}"
+                                    Time="{x:Bind ViewModel.CompiledAfterTime, Mode=TwoWay}" />
+                        <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.CompiledAfterText, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
                 </Grid>
             </ContentControl>
         </Border>
@@ -185,6 +203,13 @@
                                   IsChecked="{x:Bind ViewModel.IncludeHeader, Mode=TwoWay}" />
                         <CheckBox Content="Incluir mensagens de erro de compilação nas linhas"
                                   IsChecked="{x:Bind ViewModel.InlineCompileErrors, Mode=TwoWay}" />
+                        <CheckBox Content="Pasta versionada pelo git (cabeçalho estável, relatório e objetos removidos)"
+                                  IsChecked="{x:Bind ViewModel.UseGitMode, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.CanUseGitMode, Mode=OneWay}"
+                                  ToolTipService.ToolTip="O cabeçalho fica só com a conexão e a criação do objeto, arquivos iguais não são regravados, o relatorio-extracao-ddl.txt é gravado na pasta e os arquivos de objetos removidos do banco podem ser apagados" />
+                        <TextBlock Text="{x:Bind ViewModel.GitFolderText, Mode=OneWay}" Margin="28,0,0,0"
+                                   Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </Grid>
             </ContentControl>

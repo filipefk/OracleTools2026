@@ -14,7 +14,7 @@ public sealed class GitClient
     private const char FieldSeparator = '\x1f';
     private const char RecordSeparator = '\x1e';
     private const string LogFormat = "--format=%x1e%H%x1f%aI%x1f%an%x1f%s";
-    private const string NotFoundMessage = "O git não foi encontrado. Instale o Git for Windows e deixe o git.exe no PATH.";
+    public const string NotFoundMessage = "O git não foi encontrado. Instale o Git for Windows e deixe o git.exe no PATH.";
 
     private static readonly Encoding Utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 

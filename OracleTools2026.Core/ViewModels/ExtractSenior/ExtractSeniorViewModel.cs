@@ -356,10 +356,12 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         var errors = new List<string>();
         try
         {
-            if (orphans.Count > 0 && await AskAsync(
+            var orphanPaths = orphans.Select(o => Path.GetRelativePath(options.RootFolder, o)).ToList();
+            if (orphans.Count > 0 && await AskWithCopyAsync(
                     $"{orphans.Count} arquivo(s) em {options.RootFolder} não vieram desta exportação " +
-                    $"(removidos do banco?):\n\n{ListItems(orphans.Select(o => Path.GetRelativePath(options.RootFolder, o)).ToList())}\n\n" +
-                    "Deseja apagá-los?"))
+                    $"(removidos do banco?):\n\n{ListItems(orphanPaths)}\n\n" +
+                    "Deseja apagá-los?",
+                    string.Join("\r\n", orphanPaths)))
             {
                 deleted = _writer.DeleteOrphans(options, orphans);
             }

@@ -59,13 +59,19 @@ OracleTools2026/                # App WinUI 3
 - A lista de ferramentas fica em `ToolCatalog.cs`, usada também pelo roteamento da linha de comando.
 
 ### Extrair DDL de objetos de banco (`ExtractDdlPage`)
-- Lista objetos filtrando por owner, tipo e parte do nome.
+- Lista objetos filtrando por owner, tipo, parte do nome e, opcionalmente, **compilados após** uma data e hora (`LAST_DDL_TIME` do objeto, spec + body; criação no job).
 - Lista as **últimas compilações** (objetos alterados nos últimos N dias) e os **objetos inválidos**, com as mensagens de erro de compilação.
 - **Recompila objetos inválidos** em tentativas sucessivas (types, packages, procedures, functions, triggers, views e sinônimos) e gera um relatório do que foi compilado.
 - Extrai a DDL de procedures, functions, packages (spec + body), triggers (inclusive `DISABLE`), types (spec + body), views, sequences, jobs do `DBMS_SCHEDULER`, Java sources, sinônimos e grants.
 - Extrai dos **objetos marcados**, de **toda a lista** ou de uma **lista digitada** (`OWNER.NOME`, um por linha).
 - Destino: **arquivos** numa pasta (`Owner\Tipo\OWNER.NOME.ext`, em UTF-8), **área de transferência** ou **editor de texto** padrão do Windows.
 - Opções de incluir um **cabeçalho** (dados da conexão, datas e status do objeto) e as **mensagens de erro de compilação** nas linhas correspondentes.
+- Um arquivo que já tem o mesmo conteúdo não é regravado (a data de alteração não muda).
+- **Pasta versionada pelo git** (opção habilitada só quando a pasta destino está num repositório git; a ferramenta só consulta o git, não faz commit):
+  - O cabeçalho fica só com o título, os **dados de conexão sem data e hora** e a **data de criação do objeto**, e a sequence sai com `START WITH` igual ao `MINVALUE` (`MAXVALUE` na decrescente). Assim o arquivo só aparece alterado no git quando o objeto muda.
+  - **Objetos removidos do banco:** para cada owner extraído, os arquivos em `OWNER\<TIPO>\` que não correspondem a nenhum objeto existente (ou visível para o usuário conectado) são listados numa pergunta com **Sim**, **Copiar lista** (copia a lista e mantém a pergunta aberta) e **Não**. Com Sim, os arquivos e as pastas que ficaram vazias são apagados.
+  - **Filtro pela última extração:** o "Compilados após" é preenchido com o início da última extração do owner escolhido, lido do `relatorio-extracao-ddl.txt` da pasta (até o minuto). Sem o relatório, sem a seção do owner ou com Todos os owners, o filtro é retirado e o Listar traz tudo. A data do relatório é a do computador e a comparação é com a data do servidor.
+  - **Relatórios** na pasta escolhida: `relatorio-extracao-ddl.txt` (para versionar; uma seção `Owner <OWNER>` por owner, em ordem alfabética, e cada extração troca só as seções dos seus owners; início, fim, duração, conexão, opções, quantidades por tipo, gravados/sem alteração/com erro e removidos encontrados/apagados; UTF-8 sem BOM e LF) e `<data-hora> Relatório de extração DDL.txt` (detalhe com os erros, os removidos e os objetos gravados, não versionado).
 - Ordenação por coluna, cópia das linhas da lista (Ctrl+C), menu de contexto e cancelamento das operações em andamento.
 
 Extensões dos arquivos gerados:
@@ -131,7 +137,7 @@ Extensões dos arquivos gerados:
   - A barra de status avança por consulta, por tabela no DDL e por item gravado.
   - A coluna Situação de cada item mostra Aguardando, Gravado, Sem alteração, Erro (com a mensagem), Não marcado ou Não encontrado.
   - Acima da lista aparece o total de cada situação.
-- **Arquivos órfãos:** o que está nas pastas dos tipos exportados (só na pasta do schema exportado) e não veio desta exportação, ou seja, o que foi removido no banco, é apagado após confirmação. Isso vale só na exportação completa. Os arquivos de um item com erro são mantidos, como uma regra que não decodificou ou uma DDL que falhou.
+- **Arquivos órfãos:** o que está nas pastas dos tipos exportados (só na pasta do schema exportado) e não veio desta exportação, ou seja, o que foi removido no banco, é apagado após confirmação (a pergunta tem **Copiar lista**, que copia os caminhos). Isso vale só na exportação completa. Os arquivos de um item com erro são mantidos, como uma regra que não decodificou ou uma DDL que falhou.
 - **Relatórios:** ao final, grava dois arquivos na pasta escolhida (fora da `<SCHEMA>/`). A tela mostra só os caminhos. Os avisos não bloqueiam a exportação.
   - `relatorio-extracao.txt` (para versionar): resumo da última extração de cada schema, uma seção por schema (`Schema <SCHEMA>`), em ordem alfabética. Cada extração troca ou inclui só a seção do seu schema. Tem início, fim, duração, conexão, servidor, schema, tipos, exportação completa/parcial, quantidades extraídas por tipo e arquivos gravados/sem alteração/com erro/órfãos. UTF-8 sem BOM e LF, como os artefatos; commitado junto com eles, registra no Git quando houve extração e se algo mudou.
   - `AAAAMMDD-HHMMSS <SCHEMA> Relatório de extração.txt` (não versionado): o detalhe — nomes repetidos no banco, avisos de possíveis credenciais no fonte das regras (`senha`, `password`, `token`... com valor fixo), avisos, erros por item, itens não encontrados, órfãos e a lista dos itens alterados.

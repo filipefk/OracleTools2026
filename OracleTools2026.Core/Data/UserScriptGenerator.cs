@@ -11,23 +11,22 @@ public sealed class UserScriptGenerator(IOracleSession session)
     private const string PasswordPlaceholder = "<SENHA_USUARIO>";
     private const string Separator = "--=======================================================================================================================";
 
-    public async Task<IReadOnlyList<UserScriptResult>> GenerateManyAsync(
+    // Cada script é entregue assim que é gerado (para ser gravado na hora), sem acumular a lista.
+    public async Task GenerateManyAsync(
         IReadOnlyList<string> userNames,
+        Func<UserScriptResult, CancellationToken, Task> onResult,
         IProgress<ProgressInfo>? progress = null,
         CancellationToken cancellationToken = default)
     {
         await using var connection = await session.OpenConnectionAsync(cancellationToken);
 
-        var results = new List<UserScriptResult>(userNames.Count);
         for (var i = 0; i < userNames.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var userName = userNames[i].Trim().ToUpperInvariant();
             progress?.Report(new ProgressInfo(i + 1, userNames.Count, $"Extraindo script do usuário {userName}"));
-            results.Add(await GenerateAsync(connection, userName, cancellationToken));
+            await onResult(await GenerateAsync(connection, userName, cancellationToken), cancellationToken);
         }
-
-        return results;
     }
 
     public async Task<UserScriptResult> GenerateAsync(string userName, CancellationToken cancellationToken = default)

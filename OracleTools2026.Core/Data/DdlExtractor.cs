@@ -9,23 +9,22 @@ public sealed partial class DdlExtractor(IOracleSession session)
 {
     private sealed record ObjectInfo(string Type, DateTime? CreatedAt, DateTime? LastDdlAt, string Status);
 
-    public async Task<IReadOnlyList<DdlExtractionResult>> ExtractManyAsync(
+    // Cada resultado é entregue assim que sai do banco (para ser gravado na hora), sem acumular a lista.
+    public async Task ExtractManyAsync(
         IReadOnlyList<string> qualifiedNames,
         DdlExtractionOptions options,
+        Func<DdlExtractionResult, CancellationToken, Task> onResult,
         IProgress<ProgressInfo>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var results = new List<DdlExtractionResult>(qualifiedNames.Count);
         await using var connection = await session.OpenConnectionAsync(cancellationToken);
 
         for (var i = 0; i < qualifiedNames.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new ProgressInfo(i + 1, qualifiedNames.Count, $"Extraindo DDL do objeto {qualifiedNames[i]}"));
-            results.Add(await ExtractAsync(connection, qualifiedNames[i], options, cancellationToken));
+            await onResult(await ExtractAsync(connection, qualifiedNames[i], options, cancellationToken), cancellationToken);
         }
-
-        return results;
     }
 
     public async Task<DdlExtractionResult> ExtractAsync(string qualifiedName, DdlExtractionOptions options, CancellationToken cancellationToken = default)
@@ -59,7 +58,7 @@ public sealed partial class DdlExtractor(IOracleSession session)
                 "FUNCTION" or "PROCEDURE" or "TRIGGER" or "PACKAGE" or "PACKAGE BODY" or "TYPE" or "TYPE BODY" or "JAVA SOURCE" =>
                     await ExtractStoredSourceAsync(connection, owner, name, info.Type, options.InlineCompileErrors, cancellationToken),
                 "VIEW" => await ExtractViewAsync(connection, owner, name, cancellationToken),
-                "SEQUENCE" => await ExtractSequenceAsync(connection, owner, name, cancellationToken),
+                "SEQUENCE" => await ExtractSequenceAsync(connection, owner, name, options.VersionControlled, cancellationToken),
                 "JOB" => await ExtractJobAsync(connection, owner, name, cancellationToken),
                 _ => null
             };
@@ -88,7 +87,9 @@ public sealed partial class DdlExtractor(IOracleSession session)
             var body = ddl.ToString().TrimEnd('\r', '\n');
             if (options.IncludeHeader)
             {
-                body = await BuildHeaderAsync(connection, owner, name, info, cancellationToken) + "\n" + body;
+                body = (options.VersionControlled
+                    ? await BuildVersionedHeaderAsync(connection, info, cancellationToken)
+                    : await BuildHeaderAsync(connection, owner, name, info, cancellationToken)) + "\n" + body;
             }
 
             var objectType = info.Type switch
@@ -154,6 +155,18 @@ public sealed partial class DdlExtractor(IOracleSession session)
         }
 
         return header.ToString();
+    }
+
+    // Pasta versionada: só o que não muda entre extrações do mesmo objeto (sem data da extração, da última
+    // compilação, status nem erros), para o arquivo só aparecer alterado no git quando o objeto mudar.
+    private async Task<string> BuildVersionedHeaderAsync(OracleConnection connection, ObjectInfo info, CancellationToken cancellationToken)
+    {
+        var serverInfo = await DatabaseObjectRepository.GetServerInfoAsync(connection, session.Current!.DataSourceDisplay, includeDate: false, cancellationToken);
+        return new StringBuilder()
+            .Append("-- Fonte extraído pelo Oracle Tools 2026\n")
+            .Append($"-- Dados de conexão: {serverInfo}\n")
+            .Append($"-- Objeto criado em: {info.CreatedAt:dd/MM/yy HH:mm:ss}\n")
+            .ToString();
     }
 
     private static async Task<string> ExtractStoredSourceAsync(
@@ -351,7 +364,9 @@ public sealed partial class DdlExtractor(IOracleSession session)
             .ToString();
     }
 
-    private static async Task<string> ExtractSequenceAsync(OracleConnection connection, string owner, string name, CancellationToken cancellationToken)
+    // Na pasta versionada o START WITH é o MINVALUE (MAXVALUE na decrescente): o último número muda a cada uso.
+    private static async Task<string> ExtractSequenceAsync(OracleConnection connection, string owner, string name, bool stableStart,
+        CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT LAST_NUMBER, INCREMENT_BY, MAX_VALUE, MIN_VALUE, CYCLE_FLAG, CACHE_SIZE, ORDER_FLAG
@@ -367,10 +382,13 @@ public sealed partial class DdlExtractor(IOracleSession session)
             return "";
         }
 
+        // Sequence decrescente começa no MAXVALUE.
+        int StartColumn() => !stableStart ? 0 : reader.GetNumberText(1).StartsWith('-') ? 2 : 3;
+
         var cacheSize = reader.GetNumberText(5);
         return new StringBuilder()
             .Append($"CREATE SEQUENCE {owner}.{name}\n")
-            .Append($"  START WITH {reader.GetNumberText(0)}\n")
+            .Append($"  START WITH {reader.GetNumberText(StartColumn())}\n")
             .Append($"  INCREMENT BY {reader.GetNumberText(1)}\n")
             .Append($"  MAXVALUE {reader.GetNumberText(2)}\n")
             .Append($"  MINVALUE {reader.GetNumberText(3)}\n")
