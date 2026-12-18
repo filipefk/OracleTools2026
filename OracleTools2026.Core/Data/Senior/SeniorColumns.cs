@@ -62,6 +62,78 @@ internal static class SeniorColumns
         ("CODTNS", "transacao")
     ];
 
+    public static readonly IReadOnlyList<(string Column, string Key)> Link =
+    [
+        ("TBLTRG", "tabela_destino"),
+        ("FLDRST", "campo_resultado"),
+        ("OBJSIS", "objeto_sistema")
+    ];
+
+    public static readonly IReadOnlyList<(string Column, string Key)> LinkField =
+    [
+        ("FLDSRC", "origem"),
+        ("FLDTRG", "destino")
+    ];
+
+    public static readonly IReadOnlyList<(string Column, string Key)> Relationship =
+    [
+        ("REFTBL", "tabela_referenciada"),
+        ("RELTYP", "tipo"),
+        ("ORINAM", "nome_origem"),
+        ("OBJSIS", "objeto_sistema")
+    ];
+
+    public static readonly IReadOnlyList<(string Column, string Key)> RelationshipField =
+    [
+        ("FORFLD", "origem"),
+        ("REFFLD", "referenciado")
+    ];
+
+    public static readonly IReadOnlyList<(string Column, string Key)> Script =
+    [
+        ("EXEINI", "executa_no_inicio"),
+        ("EXEORD", "ordem"),
+        ("IGNERR", "ignora_erro"),
+        ("OBJNAM", "objeto")
+    ];
+
+    // O CODUSU daqui é o usuário com que o agendamento roda, e não quem gravou: o mapeamento vence a lista Volatile.
+    public static readonly IReadOnlyList<(string Column, string Key)> Schedule =
+    [
+        ("CODPRA", "codigo"),
+        ("DESPRA", "descricao"),
+        ("TIPPRA", "tipo"),
+        ("EMPEXE", "empresa"),
+        ("FILEXE", "filial"),
+        ("CODUSU", "usuario_execucao"),
+        ("CODREG", "codigo_regra"),
+        ("PARROT", "parametros")
+    ];
+
+    public static readonly IReadOnlyList<(string Column, string Key)> Periodicity =
+    [
+        ("ENABLE", "ativo"),
+        ("TIPPER", "tipo"),
+        ("DATINI", "data_inicial"),
+        ("HORINI", "hora_inicial"),
+        ("INTERV", "intervalo"),
+        ("DATVAL", "validade"),
+        ("COMPLE", "complemento")
+    ];
+
+    // Mudam a cada execução ou gravação do agendamento. Fora só daqui, e não em Volatile, porque podem ter
+    // outro significado nas demais tabelas.
+    public static readonly string[] ScheduleVolatile = ["DATULT", "HORULT", "USUALT", "DATALT", "HORALT"];
+
+    public static readonly IReadOnlyList<(string Column, string Key)> MenuItem =
+    [
+        ("NAMMEN", "nome"),
+        ("NAMPAR", "pai"),
+        ("SEQMEN", "sequencia"),
+        ("DESMEN", "descricao"),
+        ("VISIBL", "visivel")
+    ];
+
     public static readonly IReadOnlyList<(string Column, string Key)> RuleHistory =
     [
         ("SITREG", "situacao"),
@@ -104,8 +176,8 @@ internal static class SeniorColumns
         return attributes;
     }
 
-    // Data da última alteração das linhas: a maior entre LASUPD, PRMDTM e DATGER + HORGER (minutos desde a
-    // meia-noite, como o Senior grava horas). Datas até 31/12/1900 são a "data nula" do Senior.
+    // Data da última alteração das linhas: a maior entre LASUPD, PRMDTM, DATGER + HORGER e DATALT + HORALT (minutos
+    // desde a meia-noite, como o Senior grava horas). Datas até 31/12/1900 são a "data nula" do Senior.
     public static DateTime? LastChange(IEnumerable<SeniorRow> rows)
     {
         DateTime? latest = null;
@@ -137,11 +209,17 @@ internal static class SeniorColumns
 
         if (row["DATGER"] is DateTime generated)
         {
-            yield return row["HORGER"] is decimal minutes and >= 0 and < 1440
-                ? generated.Date.AddMinutes((double)minutes)
-                : generated;
+            yield return WithMinutes(generated, row["HORGER"]);
+        }
+
+        if (row["DATALT"] is DateTime changed)
+        {
+            yield return WithMinutes(changed, row["HORALT"]);
         }
     }
+
+    private static DateTime WithMinutes(DateTime date, object? time) =>
+        time is decimal minutes and >= 0 and < 1440 ? date.Date.AddMinutes((double)minutes) : date;
 
     private static object? ConvertValue(string column, object? value)
     {

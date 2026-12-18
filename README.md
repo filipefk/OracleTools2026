@@ -94,16 +94,21 @@ Extensões dos arquivos gerados:
   - **Webservices**: `R960SRV`, `R960PRT` e `R960RUL`, exceto os serviços padrão `com.senior.*`. O fonte LSP das regras (`RULDAT`) é decodificado. Gera também o `dependencias.yaml`, com os serviços chamados (`Definir interno.<serviço>`) e as tabelas `USU_T*` usadas por cada porta.
     - Cada registro da `R960SRV` é um provedor + serviço (`PRVID` + `SRVID`). Com porta com `TIPSER` preenchido ou com regra, é **publicado** (código do sistema) e vai para `webservices/`. Sem nenhum dos dois, é **consumido** (WSDL importado de um serviço externo ou de outro sistema Senior, que o sistema chama) e vai para `webservices-consumidos/`.
     - O mesmo nome pode existir em vários provedores. Registros idênticos viram um item só, e o `servico.yaml` lista os `provedores`. Quando o conteúdo é diferente, o principal fica com o nome puro: primeiro o que tem regra, depois a versão repetida em mais provedores, depois a com mais portas publicadas e, por fim, a de menor `PRVID`. Os demais viram a pasta `<serviço> (provedor N)`, mas o campo `servico` do `servico.yaml` e do `porta.yaml` continua com o nome real. Registros com regra nunca são unidos.
-  - **CBDS**: tabelas `USU_T*` com campos e índices (`R998TBL`, `R998FLD`, `R998IND`, `R998FND`), campos `USU_*` de tabelas padrão, listas (`R998LST`, `R998LSF`) e visões (`R998VIW`, com o SQL concatenado na ordem de `VIWSEQ`).
+  - **CBDS**: tabelas `USU_T*` com campos e índices (`R998TBL`, `R998FLD`, `R998IND`, `R998FND`), campos e índices `USU_*` de tabelas padrão, listas (`R998LST`, `R998LSF`) e visões (`R998VIW`, com o SQL concatenado na ordem de `VIWSEQ`).
+    - **Ligações de campos** (`R998LNK`, `R998LNF`) e **relacionamentos** (`R998REL`, `R998RFL`) vão para o YAML da tabela ou visão de origem, nas seções `ligacoes` e `relacionamentos`, que só aparecem quando há conteúdo.
+    - **Scripts** (`R998SCP`) que o CBDS roda no início ou no fim da personalização da base, com as partes unidas por `SCPSEQ`.
+    - Ficam de fora `R998CTG` e `R998UFM` (preferências de tela por usuário) e `R998SPN` e `R998USP` (catálogo de procedures padrão). Se outra tabela `R998*` tiver dados, a tela e o relatório mostram um aviso.
   - **Vínculos de regras** (`E098REG`), agrupados por módulo e identificador.
   - **DDL de referência** das tabelas `USU_T*` (`DBMS_METADATA.GET_DDL`, sem parâmetros de armazenamento).
+  - **Agendamentos** (`E000AGE`), com a periodicidade (`R999AGE`). A senha do usuário de execução (`SENUSU`) nunca é lida. Ficam fora do arquivo as datas e horas que mudam a cada execução ou gravação. O VETORH não tem a `E000AGE`: aparece um aviso.
+  - **Menu** (`R999MEN`), só o geral (`CODUSU = 0`), um arquivo por módulo.
 - **Histórico (quem alterou):** checkbox próprio, marcado por padrão. Vale para Webservices e Vínculos de regras. Só é lido na exportação, não na lista.
   - Portas: o `<changeHistory>` do `PRMDEF` (JSON em Base64, data do Delphi) vira `historico.yaml` na pasta da porta, com data, usuário, código do usuário, versão e motivo. O nome do computador e o usuário do Windows ficam de fora.
   - Regras: a `E098LOG`, com o nome do usuário da `R999USU`, vira `historico.yaml` na pasta do identificador, da alteração mais antiga para a mais nova.
   - Só é gravado quando há histórico. Se o `<changeHistory>` não decodificar, o aviso vai para o relatório.
   - O Senior grava o `PRMDEF` em partes de até 8000 caracteres, uma linha do `R960PRT` por parte (`PRMSEQ` 0, 1, 2…). A extração junta as partes em ordem antes de separar o histórico; o `PRMSEQ` não vai para o `porta.yaml`.
   - Desmarcado, os `historico.yaml` que já existem não são alterados nem apagados como órfãos.
-- Só lê o banco (`SELECT`). A `R960PRV`, que guarda credenciais, nunca é lida.
+- Só lê o banco (`SELECT`). A `R960PRV` e a `E000AGE.SENUSU`, que guardam credenciais, nunca são lidas.
 
 ```
 <SCHEMA>/
@@ -114,7 +119,10 @@ Extensões dos arquivos gerados:
   cbds/campos/<tabela padrão>.yaml
   cbds/listas/<lista>.yaml
   cbds/visoes/<visão>.yaml
+  cbds/scripts/inicio-<ordem>.yaml · fim-<ordem>.yaml
   regras/<módulo>/<identificador>/vinculos.yaml · historico.yaml
+  agendamentos/<código>.yaml
+  menu/modulo-<módulo>.yaml
   dependencias.yaml
 ```
 
@@ -127,7 +135,7 @@ Extensões dos arquivos gerados:
 - **Listar (F5):** mostra antes da exportação os itens que seriam gravados:
   - As colunas são tipo, nome, detalhe (portas, campos, índices, vínculos), última alteração, situação e mensagem.
   - A lista vem com a quantidade por tipo e pode ser ordenada e filtrada pelas colunas.
-  - A última alteração é a maior data entre `LASUPD`, `PRMDTM` e `DATGER` + `HORGER` da linha e das linhas filhas. Essas colunas continuam fora dos arquivos.
+  - A última alteração é a maior data entre `LASUPD`, `PRMDTM`, `DATGER` + `HORGER` e `DATALT` + `HORALT` da linha e das linhas filhas. Essas colunas continuam fora dos arquivos.
   - A listagem não lê o fonte das regras nem extrai DDL.
   - Trocar o schema, os tipos ou a conexão limpa a lista.
 - **Exportar** grava só os itens marcados na lista. Se a lista não foi carregada, ou se todos estão marcados, a exportação é completa. O banco é lido de novo na exportação, e o DDL é extraído só das tabelas marcadas.
@@ -156,7 +164,7 @@ Extensões dos arquivos gerados:
   - Arquivos da raiz que não são artefatos (`.gitignore`, `CLAUDE.md`, `README.md`) ficam fora da lista e da contagem de pendências; commits só com eles também. O `relatorio-extracao.txt` também fica fora da lista (o histórico dele está na aba **Última extração**).
   - **Só depois de** (data e hora de corte, com o botão **Agora**): mostra só o que aconteceu depois do corte — commits e arquivos sem commit (pela data de gravação do arquivo) —, para ignorar extrações e ajustes anteriores. Vale junto com o período e só nesta aba (Última extração e Artefatos não mudam). O corte e se ele está ligado ficam no registro (`DataCorteAuditoriaSenior` e `UsarCorteAuditoriaSenior`).
   - Selecionar a linha mostra a diferença lado a lado (escolhendo o arquivo, quando o commit altera mais de um; o `historico.yaml` fica por último). Duplo clique ou o menu de contexto levam ao artefato.
-- **Artefatos**: árvore por schema (Webservices › serviço › porta, Tabelas `USU_T*`, Campos `USU_*` em tabelas padrão, Listas, Visões, Regras por módulo, `dependencias.yaml`) com filtro instantâneo pelo nome. **Procurar no conteúdo dos arquivos** procura o texto dentro dos arquivos (ex.: uma tabela citada no fonte LSP) e lista arquivo, linha e trecho. Ao escolher um resultado, o arquivo abre na linha encontrada, com o texto procurado em destaque. Para o artefato selecionado: os arquivos (conteúdo), as gravações no Senior (`historico.yaml`) e os commits que o alteraram, com a diferença de cada um (as pendências aparecem primeiro).
+- **Artefatos**: árvore por schema (Webservices › serviço › porta, Tabelas `USU_T*`, Personalizações em tabelas padrão, Listas, Visões, Scripts do CBDS, Regras por módulo, Agendamentos, Menu, `dependencias.yaml`) com filtro instantâneo pelo nome. **Procurar no conteúdo dos arquivos** procura o texto dentro dos arquivos (ex.: uma tabela citada no fonte LSP) e lista arquivo, linha e trecho. Ao escolher um resultado, o arquivo abre na linha encontrada, com o texto procurado em destaque. Para o artefato selecionado: os arquivos (conteúdo), as gravações no Senior (`historico.yaml`) e os commits que o alteraram, com a diferença de cada um (as pendências aparecem primeiro).
 - Conteúdo e diferenças aparecem no **Monaco Editor** (o editor do VS Code, copiado localmente, somente leitura), com realce de sintaxe para XML, YAML, SQL e LSP (regras Senior), números de linha, busca (Ctrl+F) e as cores do tema claro/escuro. As diferenças são lado a lado (versão anterior à esquerda): num commit, entre o commit anterior e ele; nas pendências, entre o último commit e o arquivo na pasta. O diff abre na primeira alteração, e as setas ↑/↓ na faixa acima do diff (ou Alt+↑/Alt+↓) vão à alteração anterior e à próxima, mostrando "Alteração 2 de 5". Requer o WebView2 Runtime (já presente no Windows 11); sem ele, o texto aparece sem realce.
 
 ### Extrair script de criação de usuários (`ExtractUserPage`)

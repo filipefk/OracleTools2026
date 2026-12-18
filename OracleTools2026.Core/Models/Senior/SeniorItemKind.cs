@@ -8,5 +8,8 @@ public enum SeniorItemKind
     StandardTableFields,
     List,
     View,
-    RuleLink
+    Script,
+    RuleLink,
+    Schedule,
+    Menu
 }

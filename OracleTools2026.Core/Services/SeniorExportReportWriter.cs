@@ -95,15 +95,29 @@ public sealed class SeniorExportReportWriter
         if (options.IncludeCbds)
         {
             Line("Tabelas USU_T*:", $"{data.Tables.Count} ({data.Tables.Sum(t => t.Fields.Count)} campo(s), {data.Tables.Sum(t => t.Indexes.Count)} índice(s))");
-            Line("Tabelas padrão com campos USU_*:", $"{data.StandardTableFields.Select(f => f.TableName).Distinct(StringComparer.OrdinalIgnoreCase).Count()} " +
-                                                     $"({data.StandardTableFields.Count} campo(s))");
+            Line("Tabelas padrão com campos USU_*:", $"{data.StandardTables.Count(t => t.Fields.Count > 0)} " +
+                                                     $"({data.StandardTables.Sum(t => t.Fields.Count)} campo(s))");
+            Line("Índices USU_* em tabelas padrão:", data.StandardTables.Sum(t => t.Indexes.Count));
+            Line("Ligações de campos:", data.LinkCount);
+            Line("Relacionamentos:", data.RelationshipCount);
             Line("Listas:", $"{data.Lists.Count} ({data.Lists.Sum(l => l.Items.Count)} item(ns))");
             Line("Visões:", data.Views.Count);
+            Line("Scripts do CBDS:", data.Scripts.Count);
         }
 
         if (options.IncludeRuleLinks)
         {
             Line("Regras com vínculos (E098REG):", $"{data.RuleLinks.Count} ({data.RuleLinks.Sum(r => r.Links.Count)} vínculo(s))");
+        }
+
+        if (options.IncludeSchedules)
+        {
+            Line("Agendamentos:", data.Schedules.Count);
+        }
+
+        if (options.IncludeMenu)
+        {
+            Line("Itens de menu:", $"{data.Menus.Sum(m => m.Items.Count)} ({data.Menus.Count} módulo(s))");
         }
 
         if (options.IncludeTableDdl)
@@ -269,6 +283,16 @@ public sealed class SeniorExportReportWriter
             yield return "DDL das tabelas USU_T*";
         }
 
+        if (options.IncludeSchedules)
+        {
+            yield return "Agendamentos";
+        }
+
+        if (options.IncludeMenu)
+        {
+            yield return "Menu";
+        }
+
         if (options.IncludeHistory && (options.IncludeWebServices || options.IncludeRuleLinks))
         {
             yield return "Histórico (quem alterou)";
@@ -283,7 +307,10 @@ public sealed class SeniorExportReportWriter
         SeniorItemKind.StandardTableFields => "Campos em tabela padrão",
         SeniorItemKind.List => "Lista",
         SeniorItemKind.View => "Visão",
+        SeniorItemKind.Script => "Script",
         SeniorItemKind.RuleLink => "Regra",
+        SeniorItemKind.Schedule => "Agendamento",
+        SeniorItemKind.Menu => "Menu",
         _ => kind.ToString()
     };
 }

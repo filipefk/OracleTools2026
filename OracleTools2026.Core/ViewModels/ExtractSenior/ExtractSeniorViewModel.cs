@@ -39,6 +39,8 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         IncludeCbds = true;
         IncludeRuleLinks = true;
         IncludeTableDdl = true;
+        IncludeSchedules = true;
+        IncludeMenu = true;
         IncludeHistory = true;
 
         Items.PropertyChanged += (_, e) =>
@@ -67,6 +69,12 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
 
     [ObservableProperty]
     public partial bool IncludeTableDdl { get; set; }
+
+    [ObservableProperty]
+    public partial bool IncludeSchedules { get; set; }
+
+    [ObservableProperty]
+    public partial bool IncludeMenu { get; set; }
 
     // Não muda os itens da lista (a listagem não lê o histórico), então não a limpa.
     [ObservableProperty]
@@ -145,6 +153,10 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     partial void OnIncludeRuleLinksChanged(bool value) => ClearItems();
 
     partial void OnIncludeTableDdlChanged(bool value) => ClearItems();
+
+    partial void OnIncludeSchedulesChanged(bool value) => ClearItems();
+
+    partial void OnIncludeMenuChanged(bool value) => ClearItems();
 
     protected override async Task OnConnectRequestedAsync()
     {
@@ -435,7 +447,8 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
     }
 
     private SeniorExportOptions CreateOptions(string owner, string folder, IReadOnlySet<SeniorItemKey>? selection) =>
-        new(owner, folder, IncludeWebServices, IncludeCbds, IncludeRuleLinks, IncludeTableDdl, IncludeHistory, selection);
+        new(owner, folder, IncludeWebServices, IncludeCbds, IncludeRuleLinks, IncludeTableDdl, IncludeSchedules, IncludeMenu,
+            IncludeHistory, selection);
 
     // Mais recentes primeiro; sem data, no fim.
     private void LoadItems(IEnumerable<SeniorItemSummary> summaries)
@@ -516,7 +529,10 @@ public sealed partial class ExtractSeniorViewModel : ToolViewModelBase
         SeniorItemKind.StandardTableFields => "tabela(s) padrão",
         SeniorItemKind.List => "lista(s)",
         SeniorItemKind.View => "visão(ões)",
+        SeniorItemKind.Script => "script(s)",
         SeniorItemKind.RuleLink => "regra(s)",
+        SeniorItemKind.Schedule => "agendamento(s)",
+        SeniorItemKind.Menu => "menu(s)",
         _ => kind.ToString()
     };
 

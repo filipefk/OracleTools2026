@@ -7,8 +7,9 @@ namespace OracleTools2026.Models.Senior.Audit;
 //   <SCHEMA>/dependencias.yaml
 //   <SCHEMA>/webservices/<serviço>/servico.yaml e <SCHEMA>/webservices/<serviço>/<porta>/*
 //   <SCHEMA>/webservices-consumidos/<serviço>/... (mesma estrutura, serviços que o sistema chama)
-//   <SCHEMA>/cbds/{tabelas,campos,listas,visoes}/<nome>.*
+//   <SCHEMA>/cbds/{tabelas,campos,listas,visoes,scripts}/<nome>.*
 //   <SCHEMA>/regras/<módulo>/<identificador>/*
+//   <SCHEMA>/agendamentos/<código>.yaml e <SCHEMA>/menu/modulo-<módulo>.yaml
 //   relatorio-extracao.txt (raiz)
 // Serve também para arquivos que não existem mais (removidos, vistos só no Git).
 public static class SeniorArtifactPaths
@@ -58,13 +59,13 @@ public static class SeniorArtifactPaths
                 }
 
             case "cbds" when parts.Length == 4 && CbdsKind(parts[2]) is { } kind:
-                {
-                    // Tabela: <nome>.yaml e <nome>.oracle.sql.
-                    var name = parts[3].Split('.')[0];
-                    var folder = Join(parts, 3);
-                    var id = folder + "/" + name;
-                    return Create(id, schema, kind, "", name, Glob(id) + ".*", folder);
-                }
+                return CreateFlat(parts, schema, kind);
+
+            case SeniorExportWriter.SchedulesFolder when parts.Length == 3:
+                return CreateFlat(parts, schema, SeniorArtifactKind.Schedule);
+
+            case SeniorExportWriter.MenuFolder when parts.Length == 3:
+                return CreateFlat(parts, schema, SeniorArtifactKind.Menu);
 
             case "regras" when parts.Length == 5:
                 {
@@ -96,8 +97,18 @@ public static class SeniorArtifactPaths
         "campos" => SeniorArtifactKind.StandardTableFields,
         "listas" => SeniorArtifactKind.List,
         "visoes" => SeniorArtifactKind.View,
+        "scripts" => SeniorArtifactKind.Script,
         _ => null
     };
+
+    // Artefato sem pasta própria: os arquivos têm o nome dele (tabela: <nome>.yaml e <nome>.oracle.sql).
+    private static SeniorArtifact CreateFlat(string[] parts, string schema, SeniorArtifactKind kind)
+    {
+        var name = parts[^1].Split('.')[0];
+        var folder = Join(parts, parts.Length - 1);
+        var id = folder + "/" + name;
+        return Create(id, schema, kind, "", name, Glob(id) + ".*", folder);
+    }
 
     private static SeniorArtifact Create(string id, string schema, SeniorArtifactKind kind, string container, string name,
         string pathSpec, string folder) =>

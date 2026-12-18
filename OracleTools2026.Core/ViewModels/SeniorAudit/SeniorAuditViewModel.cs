@@ -36,7 +36,10 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         ("Campos em tabela padrão ", SeniorArtifactKind.StandardTableFields),
         ("Lista ", SeniorArtifactKind.List),
         ("Visão ", SeniorArtifactKind.View),
-        ("Regra ", SeniorArtifactKind.RuleLink)
+        ("Script ", SeniorArtifactKind.Script),
+        ("Regra ", SeniorArtifactKind.RuleLink),
+        ("Agendamento ", SeniorArtifactKind.Schedule),
+        ("Menu ", SeniorArtifactKind.Menu)
     ];
 
     private readonly GitClient _git;
@@ -593,7 +596,7 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
         var warnings = new List<string>();
         if (data.Index.Artifacts.Count == 0 && data.Summaries.Count == 0)
         {
-            warnings.Add("A pasta não tem artefatos Senior (pastas de schema com webservices, cbds ou regras) nem o relatorio-extracao.txt.");
+            warnings.Add("A pasta não tem artefatos Senior (pastas de schema com webservices, cbds, regras, agendamentos ou menu) nem o relatorio-extracao.txt.");
         }
 
         if (data.GitError is not null)
@@ -1004,10 +1007,13 @@ public sealed partial class SeniorAuditViewModel : ToolViewModelBase
             AddWebServices(schemaNode, schemaGroup.Key, items, index, consumed: false);
             AddWebServices(schemaNode, schemaGroup.Key, items, index, consumed: true);
             AddFlat(schemaNode, "Tabelas USU_T*", items, SeniorArtifactKind.Table);
-            AddFlat(schemaNode, "Campos USU_* em tabelas padrão", items, SeniorArtifactKind.StandardTableFields);
+            AddFlat(schemaNode, "Personalizações em tabelas padrão", items, SeniorArtifactKind.StandardTableFields);
             AddFlat(schemaNode, "Listas", items, SeniorArtifactKind.List);
             AddFlat(schemaNode, "Visões", items, SeniorArtifactKind.View);
+            AddFlat(schemaNode, "Scripts do CBDS", items, SeniorArtifactKind.Script);
             AddRules(schemaNode, items);
+            AddFlat(schemaNode, "Agendamentos", items, SeniorArtifactKind.Schedule);
+            AddFlat(schemaNode, "Menu", items, SeniorArtifactKind.Menu);
             foreach (var dependencies in items.Where(a => a.Kind == SeniorArtifactKind.Dependencies))
             {
                 AddLeaf(dependencies.Name, dependencies, schemaNode);

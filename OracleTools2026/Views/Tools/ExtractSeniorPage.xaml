@@ -107,26 +107,38 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextWrapping="Wrap" Text="{x:Bind ViewModel.RootFolderText, Mode=OneWay}" />
 
-                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="24">
-                    <CheckBox IsChecked="{x:Bind ViewModel.IncludeWebServices, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                              Content="Webservices"
-                              ToolTipService.ToolTip="Serviços, portas, parâmetros e fonte das regras (exceto com.senior.*) e dependencias.yaml" />
-                    <CheckBox IsChecked="{x:Bind ViewModel.IncludeCbds, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                              Content="CBDS"
-                              ToolTipService.ToolTip="Tabelas USU_T*, campos USU_* em tabelas padrão, listas e visões" />
-                    <CheckBox IsChecked="{x:Bind ViewModel.IncludeRuleLinks, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                              Content="Vínculos de regras (E098REG)" />
-                    <CheckBox IsChecked="{x:Bind ViewModel.IncludeTableDdl, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                              Content="DDL das tabelas USU_T*"
-                              ToolTipService.ToolTip="DDL de referência (DBMS_METADATA, sem parâmetros de armazenamento)" />
-                    <CheckBox IsChecked="{x:Bind ViewModel.IncludeHistory, Mode=TwoWay}"
-                              IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
-                              Content="Histórico (quem alterou)"
-                              ToolTipService.ToolTip="Grava historico.yaml nas portas (changeHistory do PRMDEF) e nas regras (E098LOG). Desmarcado, os historico.yaml já existentes não são alterados nem apagados." />
+                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="24">
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeWebServices, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="Webservices"
+                                  ToolTipService.ToolTip="Serviços, portas, parâmetros e fonte das regras (exceto com.senior.*) e dependencias.yaml" />
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeCbds, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="CBDS"
+                                  ToolTipService.ToolTip="Tabelas USU_T*, campos e índices USU_* em tabelas padrão, ligações de campos, relacionamentos, listas, visões e scripts" />
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeRuleLinks, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="Vínculos de regras (E098REG)" />
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeTableDdl, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="DDL das tabelas USU_T*"
+                                  ToolTipService.ToolTip="DDL de referência (DBMS_METADATA, sem parâmetros de armazenamento)" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="24">
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeSchedules, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="Agendamentos"
+                                  ToolTipService.ToolTip="Processos automáticos (E000AGE) com a periodicidade (R999AGE). A senha do usuário de execução (SENUSU) nunca é lida." />
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeMenu, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="Menu"
+                                  ToolTipService.ToolTip="Menu geral (R999MEN com CODUSU = 0), um arquivo por módulo. Os menus de usuário ficam de fora." />
+                        <CheckBox IsChecked="{x:Bind ViewModel.IncludeHistory, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}"
+                                  Content="Histórico (quem alterou)"
+                                  ToolTipService.ToolTip="Grava historico.yaml nas portas (changeHistory do PRMDEF) e nas regras (E098LOG). Desmarcado, os historico.yaml já existentes não são alterados nem apagados." />
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>

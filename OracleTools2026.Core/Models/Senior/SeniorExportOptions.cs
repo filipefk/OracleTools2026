@@ -11,10 +11,13 @@ public sealed record SeniorExportOptions(
     bool IncludeCbds,
     bool IncludeRuleLinks,
     bool IncludeTableDdl,
+    bool IncludeSchedules,
+    bool IncludeMenu,
     bool IncludeHistory,
     IReadOnlySet<SeniorItemKey>? Selection = null)
 {
-    public bool HasAnyType => IncludeWebServices || IncludeCbds || IncludeRuleLinks || IncludeTableDdl;
+    public bool HasAnyType =>
+        IncludeWebServices || IncludeCbds || IncludeRuleLinks || IncludeTableDdl || IncludeSchedules || IncludeMenu;
 
     public bool IsPartial => Selection is not null;
 

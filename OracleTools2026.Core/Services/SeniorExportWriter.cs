@@ -11,6 +11,8 @@ public sealed class SeniorExportWriter
 {
     public const string WebServicesFolder = "webservices";
     public const string ConsumedWebServicesFolder = "webservices-consumidos";
+    public const string SchedulesFolder = "agendamentos";
+    public const string MenuFolder = "menu";
 
     private const string CbdsVolatileComment = "Fora do arquivo por serem voláteis: LASUPD e CODUSU";
 
@@ -121,10 +123,9 @@ public sealed class SeniorExportWriter
 
         if (options.IncludeCbds)
         {
-            foreach (var group in data.StandardTableFields.GroupBy(f => f.TableName, StringComparer.OrdinalIgnoreCase))
+            foreach (var table in data.StandardTables)
             {
-                Add(new SeniorItemKey(SeniorItemKind.StandardTableFields, group.Key),
-                    BuildStandardTableFields(data.Owner, group.Key, group.ToList()), "cbds", "campos", group.Key + ".yaml");
+                Add(table.Key, BuildStandardTable(data.Owner, table), "cbds", "campos", table.Name + ".yaml");
             }
 
             foreach (var list in data.Lists)
@@ -135,6 +136,11 @@ public sealed class SeniorExportWriter
             foreach (var view in data.Views)
             {
                 Add(new SeniorItemKey(SeniorItemKind.View, view.Name), BuildView(data.Owner, view), "cbds", "visoes", view.Name + ".yaml");
+            }
+
+            foreach (var script in data.Scripts)
+            {
+                Add(script.Key, BuildScript(data.Owner, script), "cbds", "scripts", script.Name + ".yaml");
             }
         }
 
@@ -147,6 +153,22 @@ public sealed class SeniorExportWriter
                 {
                     Add(rule.Key, BuildRuleHistory(data.Owner, rule), "regras", rule.Module, rule.Identifier, "historico.yaml");
                 }
+            }
+        }
+
+        if (options.IncludeSchedules)
+        {
+            foreach (var schedule in data.Schedules)
+            {
+                Add(schedule.Key, BuildSchedule(data.Owner, schedule), SchedulesFolder, schedule.Code + ".yaml");
+            }
+        }
+
+        if (options.IncludeMenu)
+        {
+            foreach (var menu in data.Menus)
+            {
+                Add(menu.Key, BuildMenu(data.Owner, menu), MenuFolder, menu.Name + ".yaml");
             }
         }
 
@@ -285,6 +307,8 @@ public sealed class SeniorExportWriter
             "regras" => options.IncludeRuleLinks,
             "cbds" when relativePath.EndsWith(".oracle.sql", StringComparison.OrdinalIgnoreCase) => options.IncludeTableDdl,
             "cbds" => options.IncludeCbds,
+            SchedulesFolder => options.IncludeSchedules,
+            MenuFolder => options.IncludeMenu,
             _ => false
         };
     }
@@ -379,8 +403,9 @@ public sealed class SeniorExportWriter
     private static string BuildTable(string owner, SeniorTable table)
     {
         var yaml = new YamlText()
-            .Comment($"Origem: R998TBL, R998FLD, R998IND, R998FND (schema {owner})")
-            .Comment(CbdsVolatileComment)
+            .Comment($"Origem: R998TBL, R998FLD, R998IND, R998FND (schema {owner})");
+        WriteLinkSources(yaml, owner, table.Links, table.Relationships);
+        yaml.Comment(CbdsVolatileComment)
             .Value("tabela", table.Name);
         WriteAttributes(yaml, table.Attributes);
 
@@ -388,32 +413,107 @@ public sealed class SeniorExportWriter
         WriteFields(yaml, table.Fields);
 
         yaml.BlankLine();
-        if (table.Indexes.Count == 0)
-        {
-            yaml.Value("indices", Array.Empty<string>());
-        }
-        else
-        {
-            yaml.Section("indices");
-            foreach (var index in table.Indexes)
-            {
-                yaml.MapItem("nome", index.Name);
-                WriteAttributes(yaml, index.Attributes, indent: 4);
-                yaml.Value("campos", index.Fields, indent: 4);
-            }
-        }
-
+        WriteIndexes(yaml, table.Indexes);
+        WriteLinks(yaml, table.Links);
+        WriteRelationships(yaml, table.Relationships);
         return yaml.ToString();
     }
 
-    private static string BuildStandardTableFields(string owner, string tableName, IReadOnlyList<SeniorField> fields)
+    // Só as seções com conteúdo: a tabela pode ter só índice, ligação ou relacionamento.
+    private static string BuildStandardTable(string owner, SeniorStandardTable table)
     {
-        var yaml = new YamlText()
-            .Comment($"Origem: R998FLD, campos USU_* da tabela padrão {tableName} (schema {owner})")
-            .Comment(CbdsVolatileComment)
-            .Value("tabela", tableName);
-        WriteFields(yaml, fields);
+        var yaml = new YamlText();
+        if (table.Fields.Count > 0)
+        {
+            yaml.Comment($"Origem: R998FLD, campos USU_* da tabela padrão {table.Name} (schema {owner})");
+        }
+
+        if (table.Indexes.Count > 0)
+        {
+            yaml.Comment($"Origem: R998IND, R998FND, índices USU_* da tabela padrão {table.Name} (schema {owner})");
+        }
+
+        WriteLinkSources(yaml, owner, table.Links, table.Relationships);
+        yaml.Comment(CbdsVolatileComment)
+            .Value("tabela", table.Name);
+        if (table.Fields.Count > 0)
+        {
+            WriteFields(yaml, table.Fields);
+        }
+
+        if (table.Indexes.Count > 0)
+        {
+            yaml.BlankLine();
+            WriteIndexes(yaml, table.Indexes);
+        }
+
+        WriteLinks(yaml, table.Links);
+        WriteRelationships(yaml, table.Relationships);
         return yaml.ToString();
+    }
+
+    private static void WriteLinkSources(
+        YamlText yaml, string owner, IReadOnlyList<SeniorLink> links, IReadOnlyList<SeniorRelationship> relationships)
+    {
+        if (links.Count > 0)
+        {
+            yaml.Comment($"Origem das ligações: R998LNK, R998LNF (schema {owner})");
+        }
+
+        if (relationships.Count > 0)
+        {
+            yaml.Comment($"Origem dos relacionamentos: R998REL, R998RFL (schema {owner})");
+        }
+    }
+
+    private static void WriteIndexes(YamlText yaml, IReadOnlyList<SeniorIndex> indexes)
+    {
+        if (indexes.Count == 0)
+        {
+            yaml.Value("indices", Array.Empty<string>());
+            return;
+        }
+
+        yaml.Section("indices");
+        foreach (var index in indexes)
+        {
+            yaml.MapItem("nome", index.Name);
+            WriteAttributes(yaml, index.Attributes, indent: 4);
+            yaml.Value("campos", index.Fields, indent: 4);
+        }
+    }
+
+    // Sem ligações, a seção não aparece (o mesmo vale para os relacionamentos).
+    private static void WriteLinks(YamlText yaml, IReadOnlyList<SeniorLink> links)
+    {
+        if (links.Count == 0)
+        {
+            return;
+        }
+
+        yaml.BlankLine().Section("ligacoes");
+        foreach (var link in links)
+        {
+            yaml.MapItem("campo", link.FieldName);
+            WriteAttributes(yaml, link.Attributes, indent: 4);
+            WriteRecords(yaml, "pares", link.Fields, indent: 4);
+        }
+    }
+
+    private static void WriteRelationships(YamlText yaml, IReadOnlyList<SeniorRelationship> relationships)
+    {
+        if (relationships.Count == 0)
+        {
+            return;
+        }
+
+        yaml.BlankLine().Section("relacionamentos");
+        foreach (var relationship in relationships)
+        {
+            yaml.MapItem("nome", relationship.Name);
+            WriteAttributes(yaml, relationship.Attributes, indent: 4);
+            WriteRecords(yaml, "pares", relationship.Fields, indent: 4);
+        }
     }
 
     private static void WriteFields(YamlText yaml, IReadOnlyList<SeniorField> fields)
@@ -445,11 +545,60 @@ public sealed class SeniorExportWriter
     private static string BuildView(string owner, SeniorView view)
     {
         var yaml = new YamlText()
-            .Comment($"Origem: R998VIW (schema {owner}), SQL concatenado na ordem de VIWSEQ")
-            .Comment(CbdsVolatileComment)
+            .Comment($"Origem: R998VIW (schema {owner}), SQL concatenado na ordem de VIWSEQ");
+        WriteLinkSources(yaml, owner, view.Links, []);
+        yaml.Comment(CbdsVolatileComment)
             .Value("visao", view.Name);
         WriteAttributes(yaml, view.Attributes);
-        return yaml.Block("sql", view.Sql).ToString();
+        yaml.Block("sql", view.Sql);
+        WriteLinks(yaml, view.Links);
+        return yaml.ToString();
+    }
+
+    private static string BuildScript(string owner, SeniorScript script)
+    {
+        var yaml = new YamlText()
+            .Comment($"Origem: R998SCP (schema {owner}), EXESCP concatenado na ordem de SCPSEQ")
+            .Comment("Executado na personalização da base: no início (EXEINI = T) ou no fim (F)");
+        WriteAttributes(yaml, script.Attributes);
+        return yaml.Block("sql", script.Sql).ToString();
+    }
+
+    private static string BuildSchedule(string owner, SeniorSchedule schedule)
+    {
+        var yaml = new YamlText()
+            .Comment($"Origem: E000AGE, com a periodicidade da R999AGE (schema {owner})")
+            .Comment("Fora do arquivo: SENUSU (senha, nunca lida) e, por serem voláteis, USUGER, DATGER, HORGER,")
+            .Comment("USUALT, DATALT, HORALT, DATULT e HORULT");
+        WriteAttributes(yaml, schedule.Attributes);
+
+        if (schedule.Sql.Length > 0)
+        {
+            yaml.Block("comando_sql", schedule.Sql);
+        }
+
+        if (schedule.MessageText.Length > 0)
+        {
+            yaml.Block("texto_mensagem", schedule.MessageText);
+        }
+
+        if (schedule.Periodicity.Count == 0)
+        {
+            return yaml.EmptyMap("periodicidade").ToString();
+        }
+
+        yaml.Section("periodicidade");
+        WriteAttributes(yaml, schedule.Periodicity, indent: 2);
+        return yaml.ToString();
+    }
+
+    private static string BuildMenu(string owner, SeniorMenu menu)
+    {
+        var yaml = new YamlText()
+            .Comment($"Origem: R999MEN, só o menu geral (CODUSU = 0) (schema {owner})");
+        WriteAttributes(yaml, menu.Attributes);
+        WriteRecords(yaml, "itens", menu.Items);
+        return yaml.ToString();
     }
 
     private static string BuildRuleLinks(string owner, SeniorRuleLink rule)
@@ -507,18 +656,18 @@ public sealed class SeniorExportWriter
 
         """.ReplaceLineEndings("\n");
 
-    private static void WriteRecords(YamlText yaml, string key, IReadOnlyList<SeniorRecord> records)
+    private static void WriteRecords(YamlText yaml, string key, IReadOnlyList<SeniorRecord> records, int indent = 0)
     {
         if (records.Count == 0)
         {
-            yaml.Value(key, Array.Empty<string>());
+            yaml.Value(key, Array.Empty<string>(), indent: indent);
             return;
         }
 
-        yaml.Section(key);
+        yaml.Section(key, indent);
         foreach (var record in records)
         {
-            yaml.InlineMapItem(record.Attributes.Select(a => (a.Key, a.Value)));
+            yaml.InlineMapItem(record.Attributes.Select(a => (a.Key, a.Value)), indent + 2);
         }
     }
 

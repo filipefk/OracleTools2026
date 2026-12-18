@@ -5,4 +5,6 @@ public sealed record SeniorTable(
     IReadOnlyList<SeniorAttribute> Attributes,
     IReadOnlyList<SeniorField> Fields,
     IReadOnlyList<SeniorIndex> Indexes,
+    IReadOnlyList<SeniorLink> Links,
+    IReadOnlyList<SeniorRelationship> Relationships,
     DateTime? LastChange);

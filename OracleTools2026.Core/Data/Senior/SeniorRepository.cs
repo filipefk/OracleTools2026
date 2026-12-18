@@ -8,8 +8,9 @@ using System.Text.RegularExpressions;
 namespace OracleTools2026.Data.Senior;
 
 // Exceção documentada no CLAUDE.md: única classe que consulta tabelas de aplicação (as do Senior), só com
-// SELECT e só em R960SRV, R960PRT, R960RUL, R998*, E098REG, E098LOG e R999USU (só o nome do usuário).
-// A R960PRV (credenciais) nunca é lida.
+// SELECT e só em R960SRV, R960PRT, R960RUL, nas R998* de ReadCbdsTables, E098REG, E098LOG, R999USU (só o nome do
+// usuário), E000AGE, R999AGE e R999MEN (só o menu geral). A R960PRV (credenciais) e a coluna E000AGE.SENUSU (senha)
+// nunca são lidas. Das outras R998*, só se verifica se têm dados (FindUnreadCbdsTablesAsync).
 // O schema não pode ser bind variable no FROM: só é aceito se estiver na lista de GetOwnersAsync e entra
 // no SQL com OracleExtensions.Quote.
 public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleDecoder decoder)
@@ -17,6 +18,21 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
     private const string StandardServicePrefix = "com.senior.";
 
     private static readonly string[] ViewTextColumns = ["VIWSQL", "VIWTXT", "VIWDEF", "SQLVIW", "TXTVIW", "SQLTXT", "SQLCMD"];
+
+    // Toda tabela do CBDS precisa estar numa destas duas listas; as que não estão e têm dados viram aviso.
+    private static readonly string[] ReadCbdsTables =
+    [
+        "R998TBL", "R998FLD", "R998IND", "R998FND", "R998LST", "R998LSF", "R998VIW",
+        "R998LNK", "R998LNF", "R998REL", "R998RFL", "R998SCP"
+    ];
+
+    private static readonly string[] ExcludedCbdsTables =
+    [
+        "R998CTG", // campos por tela: quase tudo é preferência de usuário
+        "R998UFM", // datas por tela: preferência de usuário
+        "R998SPN", // procedures padrão do sistema: catálogo da Senior, o código cabe à extração de DDL
+        "R998USP"  // parâmetros das procedures da R998SPN
+    ];
 
     public async Task<IReadOnlyList<string>> GetOwnersAsync(CancellationToken cancellationToken = default)
     {
@@ -51,17 +67,21 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         var extractDdl = options.IncludeTableDdl && !listing;
 
         // O total cresce com o número de tabelas do DDL, conhecido só depois de ler as tabelas.
-        var totalSteps = (options.IncludeWebServices ? 1 : 0) + (readTables ? 1 : 0) + (options.IncludeCbds ? 3 : 0)
-            + (options.IncludeRuleLinks ? 1 : 0) + (extractDdl && !readTables ? 1 : 0);
+        var totalSteps = (options.IncludeWebServices ? 1 : 0) + (readTables ? 1 : 0) + (options.IncludeCbds ? 5 : 0)
+            + (options.IncludeRuleLinks ? 1 : 0) + (options.IncludeSchedules ? 1 : 0) + (options.IncludeMenu ? 1 : 0)
+            + (extractDdl && !readTables ? 1 : 0);
         var step = 0;
         void Report(string message) => progress?.Report(new ProgressInfo(++step, totalSteps, message));
 
         IReadOnlyList<SeniorService> services = [];
         IReadOnlyList<SeniorTable> tables = [];
-        IReadOnlyList<SeniorField> standardFields = [];
+        IReadOnlyList<SeniorStandardTable> standardTables = [];
         IReadOnlyList<SeniorList> lists = [];
         IReadOnlyList<SeniorView> views = [];
+        IReadOnlyList<SeniorScript> scripts = [];
         IReadOnlyList<SeniorRuleLink> ruleLinks = [];
+        IReadOnlyList<SeniorSchedule> schedules = [];
+        IReadOnlyList<SeniorMenu> menus = [];
         IReadOnlyList<SeniorTableDdl> ddls = [];
         var warnings = new List<string>();
 
@@ -81,11 +101,19 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         if (options.IncludeCbds)
         {
             Report("Lendo campos de usuário em tabelas padrão");
-            standardFields = await ReadStandardTableFieldsAsync(connection, schema, cancellationToken);
+            var standardFields = await ReadStandardTableFieldsAsync(connection, schema, cancellationToken);
+            var standardIndexes = await ReadStandardTableIndexesAsync(connection, schema, cancellationToken);
             Report("Lendo listas do CBDS");
             lists = await ReadListsAsync(connection, schema, cancellationToken);
             Report("Lendo visões do CBDS");
             views = await ReadViewsAsync(connection, schema, cancellationToken);
+            Report("Lendo ligações de campos do CBDS");
+            var links = await ReadLinksAsync(connection, schema, cancellationToken);
+            var relationships = await ReadRelationshipsAsync(connection, schema, cancellationToken);
+            (tables, views, standardTables) = GroupByTable(tables, views, standardFields, standardIndexes, links, relationships);
+            Report("Lendo scripts do CBDS");
+            scripts = await ReadScriptsAsync(connection, schema, cancellationToken);
+            warnings.AddRange(await FindUnreadCbdsTablesAsync(connection, owner, cancellationToken));
         }
 
         if (options.IncludeRuleLinks)
@@ -118,6 +146,35 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             }
         }
 
+        if (options.IncludeSchedules)
+        {
+            Report("Lendo agendamentos");
+
+            // A E000AGE é do Gestão Empresarial: o VETORH só tem a R999AGE.
+            if (await TableExistsAsync(connection, owner, "E000AGE", cancellationToken)
+                && await TableExistsAsync(connection, owner, "R999AGE", cancellationToken))
+            {
+                schedules = await ReadSchedulesAsync(connection, owner, schema, cancellationToken);
+            }
+            else
+            {
+                warnings.Add($"O schema {owner} não tem as tabelas E000AGE e R999AGE: os agendamentos não foram lidos.");
+            }
+        }
+
+        if (options.IncludeMenu)
+        {
+            Report("Lendo menu");
+            if (await TableExistsAsync(connection, owner, "R999MEN", cancellationToken))
+            {
+                menus = await ReadMenuAsync(connection, schema, cancellationToken);
+            }
+            else
+            {
+                warnings.Add($"O schema {owner} não tem a tabela R999MEN: o menu não foi lido.");
+            }
+        }
+
         if (extractDdl)
         {
             IReadOnlyList<string> tableNames;
@@ -136,7 +193,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             ddls = await ReadTableDdlsAsync(connection, owner, tableNames, t => Report($"Extraindo DDL: {t}"), cancellationToken);
         }
 
-        return new SeniorExportData(owner, services, tables, standardFields, lists, views, ruleLinks, ddls, warnings);
+        return new SeniorExportData(owner, services, tables, standardTables, lists, views, scripts, ruleLinks, schedules, menus, ddls, warnings);
     }
 
     private static async Task<bool> TableExistsAsync(
@@ -301,9 +358,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
         var indexFieldRows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R998FND x WHERE {customTable}", cancellationToken);
 
         var fieldsByTable = fieldRows.ToLookup(f => NameKey(f.Text("TBLNAM")));
-        var indexesByTable = indexRows.ToLookup(i => NameKey(i.Text("TBLNAM")));
-        var indexFieldsByIndex = indexFieldRows.ToLookup(f => NameKey(f.Text("TBLNAM")) + "|" + NameKey(f.Text("INDNAM")));
-        var indexFieldOrder = new SeniorRowComparer(FirstSequenceColumn(indexFieldRows, "TBLNAM", "INDNAM", "FLDNAM"));
+        var indexesByTable = BuildIndexes(indexRows, indexFieldRows).ToLookup(i => NameKey(i.TableName));
 
         var tables = new List<SeniorTable>();
         foreach (var tableRow in tableRows.OrderBy(t => t.Text("TBLNAM"), StringComparer.Ordinal))
@@ -312,31 +367,49 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             var tableKey = NameKey(tableName);
 
             var tableFieldRows = fieldsByTable[tableKey].ToList();
-            var tableIndexRows = indexesByTable[tableKey].ToList();
+            var indexes = indexesByTable[tableKey].ToList();
             var fields = tableFieldRows
                 .Select(f => ToField(tableName, f))
                 .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(f => f.Name, StringComparer.Ordinal)
                 .ToList();
 
-            var indexes = new List<SeniorIndex>();
-            foreach (var indexRow in tableIndexRows.OrderBy(i => i.Text("INDNAM"), StringComparer.Ordinal))
-            {
-                var indexName = indexRow.Text("INDNAM").Trim();
-                var indexFields = indexFieldsByIndex[tableKey + "|" + NameKey(indexName)]
-                    .Order(indexFieldOrder)
-                    .Select(f => f.Text("FLDNAM").Trim())
-                    .ToList();
-
-                indexes.Add(new SeniorIndex(tableName, indexName,
-                    SeniorColumns.ToAttributes(indexRow, SeniorColumns.Index, "TBLNAM", "INDNAM"), indexFields));
-            }
-
+            // As ligações e os relacionamentos são lidos depois, para todas as tabelas de uma vez (GroupByTable).
             tables.Add(new SeniorTable(tableName, SeniorColumns.ToAttributes(tableRow, SeniorColumns.Table, "TBLNAM"), fields, indexes,
-                SeniorColumns.LastChange([tableRow, .. tableFieldRows, .. tableIndexRows])));
+                [], [], indexes.Select(i => i.LastChange).Append(SeniorColumns.LastChange([tableRow, .. tableFieldRows])).Max()));
         }
 
         return tables;
+    }
+
+    // Índices (R998IND) com os campos (R998FND) na ordem do índice, ordenados por tabela e nome.
+    private static List<SeniorIndex> BuildIndexes(IReadOnlyList<SeniorRow> indexRows, IReadOnlyList<SeniorRow> indexFieldRows)
+    {
+        var fieldsByIndex = indexFieldRows.ToLookup(f => NameKey(f.Text("TBLNAM")) + "|" + NameKey(f.Text("INDNAM")));
+        var fieldOrder = new SeniorRowComparer(FirstSequenceColumn(indexFieldRows, "TBLNAM", "INDNAM", "FLDNAM"));
+
+        return indexRows
+            .OrderBy(i => i.Text("TBLNAM"), StringComparer.Ordinal)
+            .ThenBy(i => i.Text("INDNAM"), StringComparer.Ordinal)
+            .Select(i => new SeniorIndex(
+                i.Text("TBLNAM").Trim(),
+                i.Text("INDNAM").Trim(),
+                SeniorColumns.ToAttributes(i, SeniorColumns.Index, "TBLNAM", "INDNAM"),
+                fieldsByIndex[NameKey(i.Text("TBLNAM")) + "|" + NameKey(i.Text("INDNAM"))]
+                    .Order(fieldOrder)
+                    .Select(f => f.Text("FLDNAM").Trim())
+                    .ToList(),
+                SeniorColumns.LastChange([i])))
+            .ToList();
+    }
+
+    private static async Task<IReadOnlyList<SeniorIndex>> ReadStandardTableIndexesAsync(
+        OracleConnection connection, string schema, CancellationToken cancellationToken)
+    {
+        const string customIndex = """UPPER(x.TBLNAM) NOT LIKE 'USU\_%' ESCAPE '\' AND UPPER(x.INDNAM) LIKE 'USU\_%' ESCAPE '\'""";
+        var indexRows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R998IND x WHERE {customIndex}", cancellationToken);
+        var indexFieldRows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R998FND x WHERE {customIndex}", cancellationToken);
+        return BuildIndexes(indexRows, indexFieldRows);
     }
 
     private static async Task<IReadOnlyList<SeniorField>> ReadStandardTableFieldsAsync(
@@ -361,6 +434,132 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
     private static SeniorField ToField(string tableName, SeniorRow row) =>
         new(tableName, row.Text("FLDNAM").Trim(), SeniorColumns.ToAttributes(row, SeniorColumns.Field, "TBLNAM", "FLDNAM"),
             SeniorColumns.LastChange([row]));
+
+    private static async Task<IReadOnlyList<SeniorLink>> ReadLinksAsync(
+        OracleConnection connection, string schema, CancellationToken cancellationToken)
+    {
+        var linkRows = await ReadRowsAsync(connection,
+            $"""
+            SELECT x.*
+            FROM {schema}.R998LNK x
+            WHERE UPPER(x.TBLSRC) LIKE 'USU\_%' ESCAPE '\'
+               OR UPPER(x.FLDNAM) LIKE 'USU\_%' ESCAPE '\'
+            """, cancellationToken);
+        var fieldRows = await ReadRowsAsync(connection,
+            $"""
+            SELECT x.*
+            FROM {schema}.R998LNF x
+            WHERE UPPER(x.TBLLNK) LIKE 'USU\_%' ESCAPE '\'
+               OR UPPER(x.FLDLNK) LIKE 'USU\_%' ESCAPE '\'
+            """, cancellationToken);
+
+        var fieldsByLink = fieldRows.ToLookup(f => NameKey(f.Text("TBLLNK")) + "|" + NameKey(f.Text("FLDLNK")));
+        var fieldOrder = new SeniorRowComparer("FLDORD", "FLDSRC", "FLDTRG");
+
+        // A ordem dos pares já está na posição na lista, e o OBJSIS é o mesmo da ligação.
+        return linkRows
+            .OrderBy(l => l.Text("TBLSRC"), StringComparer.Ordinal)
+            .ThenBy(l => l.Text("FLDNAM"), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(l => l.Text("FLDNAM"), StringComparer.Ordinal)
+            .Select(l => new SeniorLink(
+                l.Text("TBLSRC").Trim(),
+                l.Text("FLDNAM").Trim(),
+                SeniorColumns.ToAttributes(l, SeniorColumns.Link, "TBLSRC", "FLDNAM"),
+                fieldsByLink[NameKey(l.Text("TBLSRC")) + "|" + NameKey(l.Text("FLDNAM"))]
+                    .Order(fieldOrder)
+                    .Select(f => new SeniorRecord(
+                        SeniorColumns.ToAttributes(f, SeniorColumns.LinkField, "TBLLNK", "FLDLNK", "FLDORD", "OBJSIS")))
+                    .ToList()))
+            .ToList();
+    }
+
+    private static async Task<IReadOnlyList<SeniorRelationship>> ReadRelationshipsAsync(
+        OracleConnection connection, string schema, CancellationToken cancellationToken)
+    {
+        const string customRelationship = """(UPPER(r.FORTBL) LIKE 'USU\_%' ESCAPE '\' OR UPPER(r.RELNAM) LIKE 'USU\_%' ESCAPE '\')""";
+        var relationshipRows = await ReadRowsAsync(connection,
+            $"SELECT r.* FROM {schema}.R998REL r WHERE {customRelationship}", cancellationToken);
+        var fieldRows = await ReadRowsAsync(connection,
+            $"""
+            SELECT x.*
+            FROM {schema}.R998RFL x
+            WHERE EXISTS (SELECT 1 FROM {schema}.R998REL r WHERE r.RELNAM = x.RELNAM AND {customRelationship})
+            """, cancellationToken);
+
+        var fieldsByRelationship = fieldRows.ToLookup(f => NameKey(f.Text("RELNAM")));
+        var fieldOrder = new SeniorRowComparer("RELORD", "FORFLD", "REFFLD");
+
+        return relationshipRows
+            .OrderBy(r => r.Text("FORTBL"), StringComparer.Ordinal)
+            .ThenBy(r => r.Text("RELNAM"), StringComparer.Ordinal)
+            .Select(r => new SeniorRelationship(
+                r.Text("FORTBL").Trim(),
+                r.Text("RELNAM").Trim(),
+                SeniorColumns.ToAttributes(r, SeniorColumns.Relationship, "FORTBL", "RELNAM"),
+                fieldsByRelationship[NameKey(r.Text("RELNAM"))]
+                    .Order(fieldOrder)
+                    .Select(f => new SeniorRecord(
+                        SeniorColumns.ToAttributes(f, SeniorColumns.RelationshipField, "RELNAM", "RELORD", "OBJSIS")))
+                    .ToList(),
+                SeniorColumns.LastChange([r])))
+            .ToList();
+    }
+
+    // Leva cada ligação e relacionamento para a tabela USU_T* ou visão de origem. O resto vai para as tabelas
+    // padrão, inclusive o que é de uma tabela USU_* que não existe mais na R998TBL, para nada ficar de fora.
+    private static (IReadOnlyList<SeniorTable> Tables, IReadOnlyList<SeniorView> Views, IReadOnlyList<SeniorStandardTable> StandardTables) GroupByTable(
+        IReadOnlyList<SeniorTable> tables, IReadOnlyList<SeniorView> views, IReadOnlyList<SeniorField> standardFields,
+        IReadOnlyList<SeniorIndex> standardIndexes, IReadOnlyList<SeniorLink> links, IReadOnlyList<SeniorRelationship> relationships)
+    {
+        var linksByTable = links.ToLookup(l => NameKey(l.TableName));
+        var relationshipsByTable = relationships.ToLookup(r => NameKey(r.TableName));
+        var tableKeys = tables.Select(t => NameKey(t.Name)).ToHashSet();
+        var viewKeys = views.Select(v => NameKey(v.Name)).Where(v => !tableKeys.Contains(v)).ToHashSet();
+
+        var linkedTables = tables
+            .Select(t =>
+            {
+                var tableRelationships = relationshipsByTable[NameKey(t.Name)].ToList();
+                return t with
+                {
+                    Links = linksByTable[NameKey(t.Name)].ToList(),
+                    Relationships = tableRelationships,
+                    LastChange = tableRelationships.Select(r => r.LastChange).Append(t.LastChange).Max()
+                };
+            })
+            .ToList();
+        var linkedViews = views
+            .Select(v => viewKeys.Contains(NameKey(v.Name)) ? v with { Links = linksByTable[NameKey(v.Name)].ToList() } : v)
+            .ToList();
+
+        var fieldsByTable = standardFields.ToLookup(f => NameKey(f.TableName));
+        var indexesByTable = standardIndexes.ToLookup(i => NameKey(i.TableName));
+        var standardTables = standardFields.Select(f => f.TableName)
+            .Concat(standardIndexes.Select(i => i.TableName))
+            .Concat(links.Select(l => l.TableName).Where(t => !tableKeys.Contains(NameKey(t)) && !viewKeys.Contains(NameKey(t))))
+            .Concat(relationships.Select(r => r.TableName).Where(t => !tableKeys.Contains(NameKey(t))))
+            .GroupBy(NameKey)
+            .Select(g =>
+            {
+                var fields = fieldsByTable[g.Key].ToList();
+                var indexes = indexesByTable[g.Key].ToList();
+                var tableRelationships = relationshipsByTable[g.Key].ToList();
+                return new SeniorStandardTable(
+                    g.First(),
+                    fields,
+                    indexes,
+                    viewKeys.Contains(g.Key) ? [] : linksByTable[g.Key].ToList(),
+                    tableRelationships,
+                    fields.Select(f => f.LastChange)
+                        .Concat(indexes.Select(i => i.LastChange))
+                        .Concat(tableRelationships.Select(r => r.LastChange))
+                        .Max());
+            })
+            .OrderBy(t => t.Name, StringComparer.Ordinal)
+            .ToList();
+
+        return (linkedTables, linkedViews, standardTables);
+    }
 
     private static async Task<IReadOnlyList<SeniorList>> ReadListsAsync(OracleConnection connection, string schema, CancellationToken cancellationToken)
     {
@@ -400,7 +599,7 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             var parts = group.Order(new SeniorRowComparer("VIWSEQ")).ToList();
             var sql = textColumn is null ? "" : JoinViewText(parts.Select(p => p.Text(textColumn)).ToList());
             string[] excluded = textColumn is null ? ["VIWNAM", "VIWSEQ"] : ["VIWNAM", "VIWSEQ", textColumn];
-            views.Add(new SeniorView(group.Key, SeniorColumns.ToAttributes(parts[0], [], excluded), sql, SeniorColumns.LastChange(parts)));
+            views.Add(new SeniorView(group.Key, SeniorColumns.ToAttributes(parts[0], [], excluded), sql, [], SeniorColumns.LastChange(parts)));
         }
 
         return views;
@@ -420,6 +619,71 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
                 .Where(c => rows.Any(r => r[c] is string))
                 .OrderByDescending(c => rows.Sum(r => r[c] is string text ? text.Length : 0))
                 .FirstOrDefault();
+    }
+
+    // Os scripts longos são partidos em várias linhas (SCPSEQ), como o SQL das visões.
+    private static async Task<IReadOnlyList<SeniorScript>> ReadScriptsAsync(
+        OracleConnection connection, string schema, CancellationToken cancellationToken)
+    {
+        var rows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R998SCP x", cancellationToken);
+        var partOrder = new SeniorRowComparer("SCPSEQ");
+
+        return rows
+            .GroupBy(r => (Start: r.Text("EXEINI").Trim(), Order: r.Text("EXEORD").Trim()))
+            .Select(g => (g.Key.Start, g.Key.Order, Parts: g.Order(partOrder).ToList()))
+            .OrderByDescending(s => s.Start, StringComparer.Ordinal)
+            .ThenBy(s => s.Parts[0]["EXEORD"] is decimal order ? order : 0)
+            .Select(s => new SeniorScript(
+                $"{ScriptMoment(s.Start)}-{s.Order}",
+                SeniorColumns.ToAttributes(s.Parts[0], SeniorColumns.Script, "SCPSEQ", "EXESCP"),
+                JoinViewText(s.Parts.Select(p => p.Text("EXESCP")).ToList())))
+            .ToList();
+    }
+
+    // EXEINI: T roda no início da personalização da base; F, no fim.
+    private static string ScriptMoment(string start) => start switch
+    {
+        "T" => "inicio",
+        "F" => "fim",
+        _ => start.ToLowerInvariant()
+    };
+
+    // Tabelas do CBDS que não são lidas nem foram excluídas de propósito, mas têm dados: só verifica se existe
+    // alguma linha (ROWNUM = 1), sem ler o conteúdo nem contar.
+    private static async Task<IReadOnlyList<string>> FindUnreadCbdsTablesAsync(
+        OracleConnection connection, string owner, CancellationToken cancellationToken)
+    {
+        var tableRows = await ReadRowsAsync(connection,
+            "SELECT t.TABLE_NAME FROM ALL_TABLES t WHERE t.OWNER = :owner AND t.TABLE_NAME LIKE 'R998%'",
+            cancellationToken, ("owner", owner));
+        var candidates = tableRows
+            .Select(t => t.Text("TABLE_NAME"))
+            .Except(ReadCbdsTables)
+            .Except(ExcludedCbdsTables)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var sql = string.Join("\nUNION ALL\n", candidates.Select((table, i) =>
+            $"SELECT CAST(:t{i} AS VARCHAR2(128)) AS TABLE_NAME FROM {OracleExtensions.Quote(owner, table)} WHERE ROWNUM = 1"));
+        try
+        {
+            var withData = await ReadRowsAsync(connection, sql, cancellationToken,
+                [.. candidates.Select((table, i) => ($"t{i}", (object?)table))]);
+            return withData
+                .Select(t => t.Text("TABLE_NAME"))
+                .Order(StringComparer.Ordinal)
+                .Select(t => $"A tabela {t} do schema {owner} tem dados, mas não é extraída: avalie incluí-la na extração ou na lista de exclusões.")
+                .ToList();
+        }
+        catch (OracleException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // É só uma verificação: não pode derrubar a extração (ex.: tabela sem privilégio de SELECT).
+            return [$"Não foi possível verificar se há tabelas do CBDS não extraídas no schema {owner} ({string.Join(", ", candidates)}): {ex.Message}"];
+        }
     }
 
     // No banco, cada pedaço do SQL vem entre aspas. Se todos vierem assim, tira as aspas de cada pedaço;
@@ -514,6 +778,62 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
 
     private static string RuleKey(string module, string identifier) => module.Trim() + "|" + identifier.Trim();
 
+    // Agendamentos e menu ------------------------------------------------------------------------------
+
+    // Exceção ao SELECT *: a E000AGE.SENUSU guarda a senha do usuário de execução e não pode nem ser lida. As colunas
+    // vêm do dicionário, sem ela.
+    private static async Task<IReadOnlyList<SeniorSchedule>> ReadSchedulesAsync(
+        OracleConnection connection, string owner, string schema, CancellationToken cancellationToken)
+    {
+        var columnRows = await ReadRowsAsync(connection,
+            """
+            SELECT c.COLUMN_NAME
+            FROM ALL_TAB_COLUMNS c
+            WHERE c.OWNER = :owner
+              AND c.TABLE_NAME = :tableName
+              AND UPPER(c.COLUMN_NAME) <> 'SENUSU'
+            ORDER BY c.COLUMN_ID
+            """, cancellationToken, ("owner", owner), ("tableName", "E000AGE"));
+        var columns = string.Join(", ", columnRows.Select(c => "x." + OracleExtensions.Quote(c.Text("COLUMN_NAME"))));
+
+        var rows = await ReadRowsAsync(connection, $"SELECT {columns} FROM {schema}.E000AGE x", cancellationToken);
+        var periodicityRows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R999AGE x", cancellationToken);
+        var periodicityByCode = periodicityRows.ToLookup(p => p.Text("CODPRO"));
+
+        return rows
+            .OrderBy(r => r["CODPRA"] is decimal code ? code : 0)
+            .Select(r => new SeniorSchedule(
+                r.Text("CODPRA").Trim(),
+                r.Text("DESPRA").Trim(),
+                SeniorColumns.ToAttributes(r, SeniorColumns.Schedule, ["CMDSQL", "TXTMS1", .. SeniorColumns.ScheduleVolatile]),
+                periodicityByCode[r.Text("CODPRA")].FirstOrDefault() is { } periodicity
+                    ? SeniorColumns.ToAttributes(periodicity, SeniorColumns.Periodicity, ["CODPRO", .. SeniorColumns.ScheduleVolatile])
+                    : [],
+                r.Text("CMDSQL").ReplaceLineEndings("\n").TrimEnd(),
+                r.Text("TXTMS1").ReplaceLineEndings("\n").TrimEnd(),
+                SeniorColumns.LastChange([r])))
+            .ToList();
+    }
+
+    // Só o menu geral: os de CODUSU diferente de zero são preferência do usuário.
+    private static async Task<IReadOnlyList<SeniorMenu>> ReadMenuAsync(
+        OracleConnection connection, string schema, CancellationToken cancellationToken)
+    {
+        var rows = await ReadRowsAsync(connection, $"SELECT x.* FROM {schema}.R999MEN x WHERE x.CODUSU = 0", cancellationToken);
+        var itemOrder = new SeniorRowComparer("NAMPAR", "SEQMEN", "NAMMEN");
+
+        return rows
+            .GroupBy(r => r.Text("MODID").Trim())
+            .OrderBy(g => g.First()["MODID"] is decimal module ? module : 0)
+            .Select(g => new SeniorMenu(
+                $"modulo-{g.Key}",
+                [new SeniorAttribute("modulo", "MODID", g.First()["MODID"])],
+                g.Order(itemOrder)
+                    .Select(r => new SeniorRecord(SeniorColumns.ToAttributes(r, SeniorColumns.MenuItem, "MODID")))
+                    .ToList()))
+            .ToList();
+    }
+
     // DDL ----------------------------------------------------------------------------------------------
 
     private static async Task<IReadOnlyList<SeniorTableDdl>> ReadTableDdlsAsync(
@@ -572,9 +892,10 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
 
     // Leitura genérica ---------------------------------------------------------------------------------
 
-    private static async Task<List<SeniorRow>> ReadRowsAsync(OracleConnection connection, string sql, CancellationToken cancellationToken)
+    private static async Task<List<SeniorRow>> ReadRowsAsync(
+        OracleConnection connection, string sql, CancellationToken cancellationToken, params (string Name, object? Value)[] parameters)
     {
-        await using var command = connection.CreateTextCommand(sql);
+        await using var command = connection.CreateTextCommand(sql, parameters);
         command.InitialLOBFetchSize = -1;
         command.InitialLONGFetchSize = -1;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -628,7 +949,10 @@ public sealed partial class SeniorRepository(IOracleSession session, SeniorRuleD
             return reader.GetString(ordinal);
         }
 
-        return reader.GetValue(ordinal);
+        // O driver devolve NUMBER(p) como inteiro (Int16, Int32 ou Int64, conforme a precisão). Vira decimal, o tipo
+        // que a ordenação das sequências e as horas em minutos esperam.
+        var raw = reader.GetValue(ordinal);
+        return raw is byte or short or int or long ? Convert.ToDecimal(raw, CultureInfo.InvariantCulture) : raw;
     }
 
     // Sequência dos itens (campos de índice, itens de lista): a primeira coluna numérica que não é chave.

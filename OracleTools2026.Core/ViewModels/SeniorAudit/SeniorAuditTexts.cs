@@ -16,7 +16,10 @@ public static class SeniorAuditTexts
         SeniorArtifactKind.StandardTableFields => "Campos em tabela padrão",
         SeniorArtifactKind.List => "Lista",
         SeniorArtifactKind.View => "Visão",
+        SeniorArtifactKind.Script => "Script",
         SeniorArtifactKind.RuleLink => "Regra",
+        SeniorArtifactKind.Schedule => "Agendamento",
+        SeniorArtifactKind.Menu => "Menu",
         SeniorArtifactKind.Dependencies => "Dependências",
         SeniorArtifactKind.ExtractionReport => "Relatório de extração",
         _ => kind.ToString()

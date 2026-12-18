@@ -10,7 +10,10 @@ public enum SeniorArtifactKind
     StandardTableFields,
     List,
     View,
+    Script,
     RuleLink,
+    Schedule,
+    Menu,
     Dependencies,
     ExtractionReport
 }

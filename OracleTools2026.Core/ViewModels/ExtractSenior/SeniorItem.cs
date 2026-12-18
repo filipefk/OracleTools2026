@@ -27,7 +27,10 @@ public sealed partial class SeniorItem : CheckableItem
         SeniorItemKind.StandardTableFields => "Campos em tabela padrão",
         SeniorItemKind.List => "Lista",
         SeniorItemKind.View => "Visão",
+        SeniorItemKind.Script => "Script",
         SeniorItemKind.RuleLink => "Regra",
+        SeniorItemKind.Schedule => "Agendamento",
+        SeniorItemKind.Menu => "Menu",
         _ => Kind.ToString()
     };
 

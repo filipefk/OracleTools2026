@@ -7,13 +7,20 @@ public sealed record SeniorExportData(
     string Owner,
     IReadOnlyList<SeniorService> Services,
     IReadOnlyList<SeniorTable> Tables,
-    IReadOnlyList<SeniorField> StandardTableFields,
+    IReadOnlyList<SeniorStandardTable> StandardTables,
     IReadOnlyList<SeniorList> Lists,
     IReadOnlyList<SeniorView> Views,
+    IReadOnlyList<SeniorScript> Scripts,
     IReadOnlyList<SeniorRuleLink> RuleLinks,
+    IReadOnlyList<SeniorSchedule> Schedules,
+    IReadOnlyList<SeniorMenu> Menus,
     IReadOnlyList<SeniorTableDdl> TableDdls,
     IReadOnlyList<string> Warnings)
 {
+    public int LinkCount => Tables.Sum(t => t.Links.Count) + StandardTables.Sum(t => t.Links.Count) + Views.Sum(v => v.Links.Count);
+
+    public int RelationshipCount => Tables.Sum(t => t.Relationships.Count) + StandardTables.Sum(t => t.Relationships.Count);
+
     // Um item por arquivo principal da exportação, na ordem em que são gravados.
     public IReadOnlyList<SeniorItemSummary> Items(SeniorExportOptions options)
     {
@@ -28,7 +35,7 @@ public sealed record SeniorExportData(
             var detail = options.IncludeCbds ? null : "só DDL";
             items.AddRange(Tables.Select(t => new SeniorItemSummary(
                 new SeniorItemKey(SeniorItemKind.Table, t.Name),
-                detail ?? $"{t.Fields.Count} campo(s), {t.Indexes.Count} índice(s)",
+                detail ?? Details(t.Fields.Count, t.Indexes.Count, t.Links.Count, t.Relationships.Count),
                 t.LastChange)));
 
             // Sem o CBDS, a exportação lê só os nomes das tabelas para gerar o DDL.
@@ -40,16 +47,13 @@ public sealed record SeniorExportData(
 
         if (options.IncludeCbds)
         {
-            items.AddRange(StandardTableFields
-                .GroupBy(f => f.TableName, StringComparer.OrdinalIgnoreCase)
-                .Select(g => new SeniorItemSummary(
-                    new SeniorItemKey(SeniorItemKind.StandardTableFields, g.Key),
-                    $"{g.Count()} campo(s) USU_*",
-                    g.Max(f => f.LastChange))));
+            items.AddRange(StandardTables.Select(t => new SeniorItemSummary(
+                t.Key, Details(t.Fields.Count, t.Indexes.Count, t.Links.Count, t.Relationships.Count), t.LastChange)));
             items.AddRange(Lists.Select(l => new SeniorItemSummary(
                 new SeniorItemKey(SeniorItemKind.List, l.Name), $"{l.Items.Count} item(ns)", l.LastChange)));
             items.AddRange(Views.Select(v => new SeniorItemSummary(
-                new SeniorItemKey(SeniorItemKind.View, v.Name), "", v.LastChange)));
+                new SeniorItemKey(SeniorItemKind.View, v.Name), v.Links.Count > 0 ? $"{v.Links.Count} ligação(ões)" : "", v.LastChange)));
+            items.AddRange(Scripts.Select(s => new SeniorItemSummary(s.Key, s.FirstLine, null)));
         }
 
         if (options.IncludeRuleLinks)
@@ -57,26 +61,36 @@ public sealed record SeniorExportData(
             items.AddRange(RuleLinks.Select(r => new SeniorItemSummary(r.Key, $"{r.Links.Count} vínculo(s)", r.LastChange)));
         }
 
+        if (options.IncludeSchedules)
+        {
+            items.AddRange(Schedules.Select(s => new SeniorItemSummary(s.Key, s.Description, s.LastChange)));
+        }
+
+        if (options.IncludeMenu)
+        {
+            items.AddRange(Menus.Select(m => new SeniorItemSummary(m.Key, $"{m.Items.Count} item(ns)", null)));
+        }
+
         return items;
     }
 
-    public SeniorExportData Filter(IReadOnlySet<SeniorItemKey> selection)
-    {
-        // Os campos são agrupados por tabela sem diferenciar maiúsculas (igual ao SeniorExportWriter).
-        var standardTables = selection
-            .Where(k => k.Kind == SeniorItemKind.StandardTableFields)
-            .Select(k => k.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private static string Details(int fields, int indexes, int links, int relationships) =>
+        $"{fields} campo(s), {indexes} índice(s)" +
+        (links > 0 ? $", {links} ligação(ões)" : "") +
+        (relationships > 0 ? $", {relationships} relacionamento(s)" : "");
 
-        return this with
+    public SeniorExportData Filter(IReadOnlySet<SeniorItemKey> selection) =>
+        this with
         {
             Services = Services.Where(s => selection.Contains(s.Key)).ToList(),
             Tables = Tables.Where(t => selection.Contains(new SeniorItemKey(SeniorItemKind.Table, t.Name))).ToList(),
-            StandardTableFields = StandardTableFields.Where(f => standardTables.Contains(f.TableName)).ToList(),
+            StandardTables = StandardTables.Where(t => selection.Contains(t.Key)).ToList(),
             Lists = Lists.Where(l => selection.Contains(new SeniorItemKey(SeniorItemKind.List, l.Name))).ToList(),
             Views = Views.Where(v => selection.Contains(new SeniorItemKey(SeniorItemKind.View, v.Name))).ToList(),
+            Scripts = Scripts.Where(s => selection.Contains(s.Key)).ToList(),
             RuleLinks = RuleLinks.Where(r => selection.Contains(r.Key)).ToList(),
+            Schedules = Schedules.Where(s => selection.Contains(s.Key)).ToList(),
+            Menus = Menus.Where(m => selection.Contains(m.Key)).ToList(),
             TableDdls = TableDdls.Where(d => selection.Contains(new SeniorItemKey(SeniorItemKind.Table, d.TableName))).ToList()
         };
-    }
 }
